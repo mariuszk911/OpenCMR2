@@ -1,18 +1,22 @@
-// Input on AmigaOS: the IDCMP event loop (amiga_sys.cpp) is the source of
-// truth. It keeps the held-key state current while Sys_PollEvent drains the
-// window port; this layer turns that state into the action interface of
-// port/input.h for the two keyboard players, and exposes the raw keyboard
-// for text entry. There are no joysticks or mice yet.
+// Input on AmigaOS:
+// - Keyboard: the input.device / IDCMP handler in amiga_sys.cpp is the source
+//   of truth for the two keyboard players and raw text entry.
+// - Gamepads: pluggable backend drivers (xbox360w.class, arosx.class,
+//   lowlevel.library + lowlevel_ext.h) managed through AmigaPadManager and
+//   mapped onto OpenCMR2's analog/digital action interface by AmigaPadEngine.
 //
-// The bindings are DirectInput scan codes (INPUT_KEY_* / DIK_*), two per
-// action. They live in "controls.amiga" in the user directory, as one line of
-// hexadecimal key pairs per keyboard player.
+// Bindings live in "controls.amiga" in the user directory: two lines of
+// hexadecimal DIK key pairs for the keyboard players (backward-compatible with
+// earlier builds), followed by an optional [gamepad] section.
 #include "port/input.h"
 #include "port/sys.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
-#include <time.h>
+
+#include "input/amiga_pad.h"
+#include "input/amiga_pad_drivers.h"
 #include "platform/amiga/amiga_keys.h"
 #include "platform/amiga/amiga_sys.h"
 
@@ -23,8 +27,11 @@ struct InputDevice {
 namespace {
 InputDevice s_keyboard = { 1 };
 InputDevice s_mouse = { 2 };
+InputDevice s_gamepad = { 3 };
 
 const int KEYS_PER_ACTION = 2;
+const int PROFILE_GAMEPAD = INPUT_PLAYERS;
+
 struct Bindings {
     unsigned char key[INPUT_ACTION_COUNT][KEYS_PER_ACTION];
 };
@@ -53,20 +60,58 @@ bool s_changed = false;
 int s_localPlayers = 2;
 bool s_textEntryOpen = false;
 
-// Delete or Backspace clears a binding on the controls pages; the Amiga has
-// no gamepad, so the west face button never does.
+// Gamepad subsystem state.
+AmigaPadManager s_padManager;
+AmigaPadEngine s_padEngine;
+bool s_padsInit = false;
+bool s_padExitRegistered = false;
+
+// Delete or Backspace clears a binding on the controls pages; when a gamepad
+// is connected, its west face button (X) also clears.
 const unsigned char DIK_CLEAR_DELETE = 0xD3;
 const unsigned char DIK_CLEAR_BACKSPACE = 0x0E;
 bool s_clearHeld = false;
 bool s_clearPressed = false;
-int s_shownProfile = -1;
+int s_lastUsedProfile = -1;
 
-// Capture of the next key for an action.
+// Capture of the next key or gamepad input for an action.
 bool s_capturing = false;
-int s_capturePlayer = 0;
+int s_captureProfile = 0;
 int s_captureAction = 0;
 unsigned char s_captureBase[256];
-clock_t s_captureStart = 0;
+uint32_t s_captureStartMs = 0;
+
+void ShutdownPads(void)
+{
+    if (!s_padsInit)
+        return;
+    AmigaPadManager_Shutdown(&s_padManager);
+    s_padsInit = false;
+}
+
+void InitPads(void)
+{
+    if (s_padsInit)
+        return;
+    s_padsInit = true;
+    AmigaPadEngine_Init(&s_padEngine);
+
+#ifdef __AMIGA__
+    static const AmigaPadDriver *const kDrivers[] = {
+        &g_amigaPadDriver_xbox360w,
+        &g_amigaPadDriver_lowlevel,
+    };
+    int active = AmigaPadManager_Init(&s_padManager, kDrivers, 2);
+    Sys_Log("input: gamepad manager initialized (%d active drivers)", active);
+#else
+    AmigaPadManager_Init(&s_padManager, NULL, 0);
+#endif
+
+    if (!s_padExitRegistered) {
+        if (atexit(ShutdownPads) == 0)
+            s_padExitRegistered = true;
+    }
+}
 
 bool UserPath(char *path, size_t size)
 {
@@ -83,6 +128,7 @@ void Load(void)
     if (s_loaded)
         return;
     s_loaded = true;
+    InitPads();
     memcpy(s_bindings, s_defaults, sizeof(s_bindings));
     char path[512];
     if (UserPath(path, sizeof(path))) {
@@ -101,14 +147,29 @@ void Load(void)
                     }
                 }
             }
-            fclose(file);
             if (ok) {
                 memcpy(s_bindings, loaded, sizeof(loaded));
                 s_fileExists = true;
+                // Optional [gamepad] section appended after the two keyboard lines.
+                char line[256];
+                bool in_gamepad = false;
+                while (fgets(line, sizeof(line), file) != NULL) {
+                    if (strncmp(line, "[gamepad]", 9) == 0) {
+                        in_gamepad = true;
+                        continue;
+                    }
+                    if (in_gamepad) {
+                        if (line[0] == '[')
+                            break;
+                        AmigaPadEngine_ParseLine(&s_padEngine.bindings, line);
+                    }
+                }
             }
+            fclose(file);
         }
     }
     memcpy(s_saved, s_bindings, sizeof(s_saved));
+    AmigaPadEngine_MarkSaved(&s_padEngine);
 }
 
 bool ActionDown(const Bindings &bindings, int action)
@@ -119,14 +180,59 @@ bool ActionDown(const Bindings &bindings, int action)
     }
     return false;
 }
+
+int KeyboardActionValue(int player, int action)
+{
+    if (ActionDown(s_bindings[player], action))
+        return INPUT_FULL;
+    if (player == 0 && s_localPlayers == 1 && ActionDown(s_bindings[1], action))
+        return INPUT_FULL;
+    return 0;
 }
+
+bool HasGamepadProfile(void)
+{
+    return s_padEngine.connected_count > 0;
+}
+
+} // namespace
 
 extern "C" void Input_Update(void)
 {
     Load();
-    bool clear = AmigaSys_IsKeyDown(DIK_CLEAR_DELETE) || AmigaSys_IsKeyDown(DIK_CLEAR_BACKSPACE);
-    s_clearPressed = clear && !s_clearHeld;
-    s_clearHeld = clear;
+    uint32_t now_ms = Sys_GetTicks();
+
+    int pad_count = AmigaPadManager_Poll(&s_padManager);
+    AmigaPadEngine_Update(&s_padEngine, s_padManager.pads, pad_count, s_localPlayers, now_ms);
+
+    // Track keyboard usage so analog steering/pedals switch back to digital
+    // cleanly when the player touches the keyboard. Only driving actions (0..8)
+    // update s_lastUsedProfile so shared menu arrows/Return/Esc do not pick
+    // Keyboard 2 when opening the Controls page.
+    int keyProfileThisFrame = -1;
+    for (int player = 0; player < INPUT_PLAYERS; player++) {
+        for (int action = 0; action < 9; action++) {
+            if (ActionDown(s_bindings[player], action)) {
+                if (action <= INPUT_BRAKE) {
+                    int target = (s_localPlayers == 1) ? 0 : player;
+                    AmigaPadEngine_NotifyKeyboardChannel(&s_padEngine, target, action);
+                }
+                if (keyProfileThisFrame < 0)
+                    keyProfileThisFrame = player;
+            }
+        }
+    }
+    if (keyProfileThisFrame >= 0)
+        s_lastUsedProfile = keyProfileThisFrame;
+    if (s_padEngine.gave_input)
+        s_lastUsedProfile = PROFILE_GAMEPAD;
+
+    AmigaPadEngine_ApplyRumble(&s_padEngine, &s_padManager, now_ms);
+
+    bool keyClear = AmigaSys_IsKeyDown(DIK_CLEAR_DELETE) || AmigaSys_IsKeyDown(DIK_CLEAR_BACKSPACE);
+    bool keyClearPressed = keyClear && !s_clearHeld;
+    s_clearHeld = keyClear;
+    s_clearPressed = keyClearPressed || (AmigaPadEngine_IsClearPressed(&s_padEngine) != 0);
 }
 
 extern "C" void Input_SetLocalPlayers(int count)
@@ -144,46 +250,53 @@ extern "C" int Input_GetAction(int player, int action)
     Load();
     if (s_textEntryOpen || player < 0 || player >= INPUT_PLAYERS || action < 0 || action >= INPUT_ACTION_COUNT)
         return 0;
-    if (ActionDown(s_bindings[player], action))
-        return INPUT_FULL;
-    // With one local player, player 1 also takes the keys of player 2.
-    if (player == 0 && s_localPlayers == 1 && ActionDown(s_bindings[1], action))
-        return INPUT_FULL;
-    return 0;
+    int keyVal = KeyboardActionValue(player, action);
+    int padVal = AmigaPadEngine_GetAction(&s_padEngine, player, action);
+    return keyVal > padVal ? keyVal : padVal;
 }
 
 extern "C" BOOL Input_IsAnalogSteering(int player)
 {
-    (void)player;
-    return FALSE;
+    Load();
+    return AmigaPadEngine_IsAnalogSteering(&s_padEngine, player) ? TRUE : FALSE;
 }
 
 extern "C" BOOL Input_IsAnalogPedals(int player)
 {
-    (void)player;
-    return FALSE;
+    Load();
+    return AmigaPadEngine_IsAnalogPedals(&s_padEngine, player) ? TRUE : FALSE;
 }
 
 extern "C" BOOL Input_IsSmoothSteering(int player)
 {
-    (void)player;
-    return FALSE;
+    Load();
+    return AmigaPadEngine_IsSmoothSteering(&s_padEngine, player) ? TRUE : FALSE;
 }
 
 extern "C" BOOL Input_DevicesChanged(void)
 {
-    return FALSE;
+    Load();
+    return AmigaPadEngine_ConsumeDevicesChanged(&s_padEngine) ? TRUE : FALSE;
 }
 
 extern "C" InputDevice *Input_GetFeedbackDevice(int player)
 {
-    (void)player;
+    Load();
+    if (player < 0 || player >= INPUT_PLAYERS || s_padEngine.connected_count <= 0)
+        return NULL;
+    for (int i = 0; i < s_padEngine.connected_count; i++) {
+        int owner = (i == 1) ? 1 : 0;
+        if ((owner == player || (player == 0 && s_localPlayers < 2)) &&
+            (s_padEngine.pads[i].caps & AMIGA_PAD_CAP_RUMBLE))
+            return &s_gamepad;
+    }
     return NULL;
 }
 
 extern "C" void Input_SetRumble(int player, int low, int high)
 {
-    (void)player; (void)low; (void)high;
+    Load();
+    AmigaPadEngine_SetRumble(&s_padEngine, player, low, high, Sys_GetTicks());
 }
 
 extern "C" void Input_ImportKeyboardKeys(int player, const BYTE keys[9])
@@ -203,44 +316,67 @@ extern "C" void Input_ImportKeyboardKeys(int player, const BYTE keys[9])
 extern "C" void Input_SaveBindings(void)
 {
     char path[512];
-    if (!s_loaded || !s_changed || !UserPath(path, sizeof(path)))
+    if (!s_loaded || (!s_changed && !s_padEngine.changed) || !UserPath(path, sizeof(path)))
         return;
     FILE *file = fopen(path, "w");
     if (file == NULL) {
         Sys_Log("controls: cannot write %s", path);
         return;
     }
-    for (int player = 0; player < INPUT_PLAYERS; player++) {
-        for (int action = 0; action < INPUT_ACTION_COUNT; action++)
-            fprintf(file, "%02x %02x%c", s_bindings[player].key[action][0], s_bindings[player].key[action][1],
-                    action + 1 == INPUT_ACTION_COUNT ? '\n' : ' ');
+    bool ok = true;
+    for (int player = 0; player < INPUT_PLAYERS && ok; player++) {
+        for (int action = 0; action < INPUT_ACTION_COUNT && ok; action++) {
+            if (fprintf(file, "%02x %02x%c", s_bindings[player].key[action][0], s_bindings[player].key[action][1],
+                        action + 1 == INPUT_ACTION_COUNT ? '\n' : ' ') < 0)
+                ok = false;
+        }
     }
-    fclose(file);
+    char padBuf[2048];
+    int len = AmigaPadEngine_Serialize(&s_padEngine.bindings, padBuf, sizeof(padBuf));
+    if (len <= 0 || fwrite(padBuf, 1, (size_t)len, file) != (size_t)len)
+        ok = false;
+    if (fclose(file) != 0)
+        ok = false;
+    if (!ok) {
+        Sys_Log("controls: write failed for %s", path);
+        return;
+    }
     memcpy(s_saved, s_bindings, sizeof(s_saved));
+    AmigaPadEngine_MarkSaved(&s_padEngine);
     s_changed = false;
     s_fileExists = true;
 }
 
-// ---- controls pages: the two keyboard players -----------------------------------
+// ---- controls pages: keyboard players + gamepad profile ---------------------
 
 extern "C" int Input_GetProfileCount(void)
 {
-    return INPUT_PLAYERS;
+    Load();
+    return INPUT_PLAYERS + (HasGamepadProfile() ? 1 : 0);
 }
 
 extern "C" int Input_GetProfileKind(int profile)
 {
-    return profile == 1 ? INPUT_PROFILE_KEYBOARD2 : INPUT_PROFILE_KEYBOARD;
+    if (profile == 1)
+        return INPUT_PROFILE_KEYBOARD2;
+    if (profile == PROFILE_GAMEPAD && HasGamepadProfile())
+        return INPUT_PROFILE_GAMEPAD;
+    return INPUT_PROFILE_KEYBOARD;
 }
 
 extern "C" int Input_GetLastUsedProfile(void)
 {
-    return -1;
+    Load();
+    if (s_lastUsedProfile == PROFILE_GAMEPAD && !HasGamepadProfile())
+        return -1;
+    return s_lastUsedProfile;
 }
 
 extern "C" const char *Input_GetProfileName(int profile)
 {
-    (void)profile;
+    Load();
+    if (profile == PROFILE_GAMEPAD && HasGamepadProfile())
+        return AmigaPadEngine_GetProfileName(&s_padEngine);
     return "";
 }
 
@@ -250,7 +386,13 @@ extern "C" void Input_GetBindingText(int profile, int action, char *text, int si
     if (text == NULL || size <= 0)
         return;
     text[0] = '\0';
-    if (profile < 0 || profile >= INPUT_PLAYERS || action < 0 || action >= INPUT_ACTION_COUNT)
+    if (action < 0 || action >= INPUT_ACTION_COUNT)
+        return;
+    if (profile == PROFILE_GAMEPAD && HasGamepadProfile()) {
+        AmigaPadEngine_GetBindingText(&s_padEngine, action, text, size);
+        return;
+    }
+    if (profile < 0 || profile >= INPUT_PLAYERS)
         return;
     for (int k = 0; k < KEYS_PER_ACTION; k++) {
         unsigned char key = s_bindings[profile].key[action][k];
@@ -264,18 +406,33 @@ extern "C" void Input_GetBindingText(int profile, int action, char *text, int si
 
 extern "C" int Input_GetSetting(int profile, int setting)
 {
-    (void)profile; (void)setting;
+    Load();
+    if (profile == PROFILE_GAMEPAD && HasGamepadProfile())
+        return AmigaPadEngine_GetSetting(&s_padEngine, setting);
     return 0;
 }
 
 extern "C" void Input_SetSetting(int profile, int setting, int value)
 {
-    (void)profile; (void)setting; (void)value;
+    Load();
+    if (profile == PROFILE_GAMEPAD && HasGamepadProfile())
+        AmigaPadEngine_SetSetting(&s_padEngine, setting, value, Sys_GetTicks());
+}
+
+extern "C" void Input_TestFeedback(int profile)
+{
+    Load();
+    if (profile == PROFILE_GAMEPAD && HasGamepadProfile())
+        AmigaPadEngine_TriggerTestRumble(&s_padEngine, Sys_GetTicks());
 }
 
 extern "C" void Input_RestoreDefaults(int profile)
 {
     Load();
+    if (profile == PROFILE_GAMEPAD && HasGamepadProfile()) {
+        AmigaPadEngine_RestoreDefaults(&s_padEngine);
+        return;
+    }
     if (profile < 0 || profile >= INPUT_PLAYERS)
         return;
     s_bindings[profile] = s_defaults[profile];
@@ -285,10 +442,24 @@ extern "C" void Input_RestoreDefaults(int profile)
 extern "C" void Input_BeginCapture(int profile, int action)
 {
     Load();
-    s_capturing = profile >= 0 && profile < INPUT_PLAYERS && action >= 0 && action < INPUT_ACTION_COUNT;
-    s_capturePlayer = profile;
+    s_capturing = false;
+    AmigaPadEngine_CancelCapture(&s_padEngine);
+    if (action < 0 || action >= INPUT_ACTION_COUNT)
+        return;
+
+    if (profile == PROFILE_GAMEPAD && HasGamepadProfile()) {
+        s_capturing = true;
+        s_captureProfile = profile;
+        s_captureAction = action;
+        AmigaPadEngine_BeginCapture(&s_padEngine, action, Sys_GetTicks());
+        return;
+    }
+    if (profile < 0 || profile >= INPUT_PLAYERS)
+        return;
+    s_capturing = true;
+    s_captureProfile = profile;
     s_captureAction = action;
-    s_captureStart = clock();
+    s_captureStartMs = Sys_GetTicks();
     AmigaSys_GetKeyState(s_captureBase);
 }
 
@@ -296,6 +467,26 @@ extern "C" int Input_UpdateCapture(void)
 {
     if (!s_capturing)
         return -1;
+
+    if (s_captureProfile == PROFILE_GAMEPAD) {
+        // Escape cancels gamepad capture (matching SDL).
+        if (AmigaSys_IsKeyDown(INPUT_KEY_ESCAPE)) {
+            AmigaPadEngine_CancelCapture(&s_padEngine);
+            s_capturing = false;
+            return -1;
+        }
+        if (AmigaSys_IsKeyDown(DIK_CLEAR_DELETE) || AmigaSys_IsKeyDown(DIK_CLEAR_BACKSPACE)) {
+            AmigaPadEngine_ClearBinding(&s_padEngine, s_captureAction);
+            AmigaPadEngine_CancelCapture(&s_padEngine);
+            s_capturing = false;
+            return 1;
+        }
+        int res = AmigaPadEngine_UpdateCapture(&s_padEngine, Sys_GetTicks());
+        if (res != 0)
+            s_capturing = false;
+        return res;
+    }
+
     unsigned char now[256];
     AmigaSys_GetKeyState(now);
     for (int key = 1; key < 256; key++) {
@@ -304,8 +495,8 @@ extern "C" int Input_UpdateCapture(void)
             continue;
         }
         if (s_captureBase[key])
-            continue;   // held since the capture began
-        Bindings &bindings = s_bindings[s_capturePlayer];
+            continue; // held since the capture began
+        Bindings &bindings = s_bindings[s_captureProfile];
         // A key bound to another driving action trades places with this one.
         unsigned char previous[KEYS_PER_ACTION];
         memcpy(previous, bindings.key[s_captureAction], sizeof(previous));
@@ -323,7 +514,7 @@ extern "C" int Input_UpdateCapture(void)
         s_capturing = false;
         return 1;
     }
-    if ((clock() - s_captureStart) / CLOCKS_PER_SEC >= 10) {
+    if ((uint32_t)(Sys_GetTicks() - s_captureStartMs) >= 10000u) {
         s_capturing = false;
         return -1;
     }
@@ -334,13 +525,18 @@ extern "C" void Input_ReloadBindings(void)
 {
     Load();
     memcpy(s_bindings, s_saved, sizeof(s_bindings));
+    AmigaPadEngine_ReloadSaved(&s_padEngine);
     s_changed = false;
 }
 
 extern "C" int Input_GetProfileAction(int profile, int action)
 {
     Load();
-    if (profile < 0 || profile >= INPUT_PLAYERS || action < 0 || action >= INPUT_ACTION_COUNT)
+    if (action < 0 || action >= INPUT_ACTION_COUNT)
+        return 0;
+    if (profile == PROFILE_GAMEPAD && HasGamepadProfile())
+        return AmigaPadEngine_GetProfileAction(&s_padEngine, action);
+    if (profile < 0 || profile >= INPUT_PLAYERS)
         return 0;
     return ActionDown(s_bindings[profile], action) ? INPUT_FULL : 0;
 }
@@ -348,7 +544,13 @@ extern "C" int Input_GetProfileAction(int profile, int action)
 extern "C" void Input_ClearBinding(int profile, int action)
 {
     Load();
-    if (profile < 0 || profile >= INPUT_PLAYERS || action < 0 || action >= INPUT_ACTION_COUNT)
+    if (action < 0 || action >= INPUT_ACTION_COUNT)
+        return;
+    if (profile == PROFILE_GAMEPAD && HasGamepadProfile()) {
+        AmigaPadEngine_ClearBinding(&s_padEngine, action);
+        return;
+    }
+    if (profile < 0 || profile >= INPUT_PLAYERS)
         return;
     if (s_bindings[profile].key[action][0] == 0 && s_bindings[profile].key[action][1] == 0)
         return;
@@ -359,17 +561,18 @@ extern "C" void Input_ClearBinding(int profile, int action)
 
 extern "C" BOOL Input_IsClearPressed(void)
 {
-    return s_clearPressed;
+    return s_clearPressed ? TRUE : FALSE;
 }
 
 extern "C" const char *Input_GetClearButtonName(void)
 {
-    return NULL;
+    Load();
+    return HasGamepadProfile() ? "X" : NULL;
 }
 
 extern "C" void Input_SetShownProfile(int profile)
 {
-    s_shownProfile = profile < 0 || profile >= INPUT_PLAYERS ? -1 : profile;
+    (void)profile;
 }
 
 extern "C" BOOL Input_HasForceFeedback(int profile)
@@ -384,11 +587,12 @@ extern "C" unsigned int Input_GetFeedbackStrength(int player)
     return 0x8000;
 }
 
-// ---- raw keyboard and mouse ---------------------------------------------------------
+// ---- raw keyboard and mouse -------------------------------------------------
 
 extern "C" InputDevice *Input_OpenKeyboard(void)
 {
     AmigaSys_InputInit();
+    Load();
     return &s_keyboard;
 }
 
@@ -399,6 +603,9 @@ extern "C" InputDevice *Input_OpenMouse(void)
 
 extern "C" void Input_CloseDevice(InputDevice *device)
 {
+    // Do not shut down the gamepad manager here: CInput::RebuildAvailableInputDevices
+    // closes and reopens the keyboard on hot-plug rescans and control-page updates.
+    // ShutdownPads runs at process exit via atexit().
     (void)device;
 }
 

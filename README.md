@@ -59,12 +59,16 @@ The first start resets the game's configuration once. This is expected.
 
 ## Playing
 
-The game is played with the keyboard; keys are set in the game's own
-controller menu. The mouse is not used. Ctrl-C in the Shell, or the window's
-close gadget, quits like the menu's Quit.
+The game is played with the keyboard or a gamepad; bindings are configured in
+the game's own controller menu (stored in `controls.amiga`). The mouse is not
+used. Ctrl-C in the Shell, or the window's close gadget, quits like the menu's
+Quit.
 
-Joysticks, gamepads and wheels are not supported yet, and there is no force
-feedback.
+Gamepads work through `xbox360w.class` (analog sticks, analog triggers, rumble)
+with `lowlevel.library` as a fallback (digital CD32 pads and joysticks on ports
+1-3, plus Poseidon/Neptune `hid.class` analog/rumble where supported; `arosx.class`
+support is planned once it exposes a public state-read API). Steering wheels
+and DirectInput force feedback are not supported.
 
 ## Settings
 

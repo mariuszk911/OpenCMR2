@@ -104,6 +104,9 @@ add_library(opencmr2_platform OBJECT
     ${GLES2_RENDERER_SOURCES}
     ${OGLES2_SOURCES}
     input/input_amiga.cpp
+    input/amiga_pad_core.cpp
+    input/amiga_pad_xbox360w.cpp
+    input/amiga_pad_lowlevel.cpp
     audio/audio_ahi.cpp
     audio/mixer.cpp
     audio/msadpcm.cpp
