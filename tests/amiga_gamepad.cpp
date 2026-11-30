@@ -1,6 +1,6 @@
 // Host unit tests for the Amiga gamepad driver manager, analog/digital
-// action engine, packet converters (xbox360w, lowlevel), stable ID player
-// mapping across unplugs, capture swaps, rumble routing/fade, and
+// action engine, packet converters (unipad, xbox360w, lowlevel), stable ID
+// player mapping across unplugs, capture swaps, rumble routing/fade, and
 // controls.amiga [gamepad] serialization.
 #include "input/amiga_pad.h"
 #include "input/amiga_pad_drivers.h"
@@ -71,6 +71,31 @@ void MockLlRumble(int slot, uint8_t low, uint8_t high)
     s_mockLlRumbleHigh = high;
 }
 
+AmigaPadState s_mockUpPads[AMIGA_PAD_MAX_PADS];
+int s_mockUpCount = 0;
+int s_mockUpInitCalls = 0;
+int s_mockUpShutdownCalls = 0;
+uint8_t s_mockUpRumbleLow = 0;
+uint8_t s_mockUpRumbleHigh = 0;
+int s_mockUpRumbleSlot = -1;
+
+int MockUpInit(void) { s_mockUpInitCalls++; return 1; }
+void MockUpShutdown(void) { s_mockUpShutdownCalls++; }
+int MockUpPoll(AmigaPadState *out, int max_pads)
+{
+    int n = s_mockUpCount < max_pads ? s_mockUpCount : max_pads;
+    for (int i = 0; i < n; i++)
+        out[i] = s_mockUpPads[i];
+    return n;
+}
+void MockUpRumble(int slot, uint8_t low, uint8_t high)
+{
+    s_mockUpRumbleSlot = slot;
+    s_mockUpRumbleLow = low;
+    s_mockUpRumbleHigh = high;
+}
+
+const AmigaPadDriver kMockUniPad = { "unipad", MockUpInit, MockUpShutdown, MockUpPoll, MockUpRumble };
 const AmigaPadDriver kMockXbox = { "xbox360w", MockXbInit, MockXbShutdown, MockXbPoll, MockXbRumble };
 const AmigaPadDriver kMockLowLevel = { "lowlevel", MockLlInit, MockLlShutdown, MockLlPoll, MockLlRumble };
 
@@ -129,6 +154,53 @@ void TestPacketConverters(void)
     CHECK(pad.axes[AMIGA_PAD_AXIS_LT] > 16000 && pad.axes[AMIGA_PAD_AXIS_LT] < 16800);
     CHECK(strcmp(pad.name, "Xbox 360 Controller") == 0);
 
+    // unipad conversion: 10-bit triggers, Y inverted, DualSense pad_type, rumble off
+    AmigaPadUniPadRaw up = {};
+    up.connected = 1;
+    up.port = 0xff; // unmapped on lowlevel
+    up.buttons = 0x2000u | 0x0100u | 0x0010u | 0x0800u; // B, LB, MENU(Start), SHARE(ignored)
+    up.lt = 128;
+    up.rt = 255;
+    up.lt10 = 512;  // 10-bit half trigger
+    up.rt10 = 1023; // 10-bit full trigger
+    up.lx = 12345;
+    up.ly = 32767;
+    up.rx = -500;
+    up.ry = -32768;
+    up.pad_type = 5; // UNIPADTYPE_DS5
+    up.has_rumble = 0;
+
+    AmigaPad_ConvertUniPad(&up, &pad);
+    CHECK(pad.connected == 1);
+    CHECK(pad.lowlevel_port == -1);
+    CHECK((pad.caps & AMIGA_PAD_CAP_ANALOG_STICK) != 0);
+    CHECK((pad.caps & AMIGA_PAD_CAP_ANALOG_TRIGGERS) != 0);
+    CHECK((pad.caps & AMIGA_PAD_CAP_RUMBLE) == 0);
+    CHECK((pad.buttons & AMIGA_PAD_BIT(AMIGA_PAD_BTN_B)) != 0);
+    CHECK((pad.buttons & AMIGA_PAD_BIT(AMIGA_PAD_BTN_LB)) != 0);
+    CHECK((pad.buttons & AMIGA_PAD_BIT(AMIGA_PAD_BTN_START)) != 0);
+    CHECK(pad.axes[AMIGA_PAD_AXIS_LX] == 12345);
+    CHECK(pad.axes[AMIGA_PAD_AXIS_LY] == -32767);
+    CHECK(pad.axes[AMIGA_PAD_AXIS_RY] == 32767);
+    CHECK(pad.axes[AMIGA_PAD_AXIS_RT] == 32767);
+    CHECK(pad.axes[AMIGA_PAD_AXIS_LT] > 16300 && pad.axes[AMIGA_PAD_AXIS_LT] < 16500);
+    CHECK(strcmp(pad.name, "DualSense") == 0);
+
+    // unipad fallback to 8-bit triggers when 10-bit is 0 + rumble enabled + Xbox One name
+    up.lt10 = 0;
+    up.rt10 = 0;
+    up.lt = 255;
+    up.rt = 0;
+    up.port = 1;
+    up.pad_type = 1; // UNIPADTYPE_XBOXONE
+    up.has_rumble = 1;
+    AmigaPad_ConvertUniPad(&up, &pad);
+    CHECK(pad.lowlevel_port == 1);
+    CHECK((pad.caps & AMIGA_PAD_CAP_RUMBLE) != 0);
+    CHECK(pad.axes[AMIGA_PAD_AXIS_LT] == 32767);
+    CHECK(pad.axes[AMIGA_PAD_AXIS_RT] == 0);
+    CHECK(strcmp(pad.name, "Xbox One Controller") == 0);
+
     // lowlevel digital CD32 pad: digital-only, no CAP_RUMBLE
     uint32_t cd32 = (1u << 28) | (1u << 1) | (1u << 22) | (1u << 19); // GAMECTLR | LEFT | RED | FORWARD
     CHECK(AmigaPad_ConvertLowLevel(1, cd32, 0, &pad) == 1);
@@ -158,50 +230,68 @@ void TestPacketConverters(void)
 
 void TestDriverManagerDedup(void)
 {
-    const AmigaPadDriver *drivers[2] = { &kMockXbox, &kMockLowLevel };
+    const AmigaPadDriver *drivers[3] = { &kMockUniPad, &kMockXbox, &kMockLowLevel };
     AmigaPadManager mgr;
 
-    // xbox360w claims lowlevel port 1; lowlevel port 1 must be deduplicated
-    // while lowlevel port 2 (a second CD32 pad) is kept.
+    // unipad claims lowlevel port 1 and xbox360w claims lowlevel port 2;
+    // lowlevel ports 1 and 2 must be deduplicated while port 3 is kept.
+    s_mockUpInitCalls = 0;
     s_mockXbInitCalls = 0;
     s_mockLlInitCalls = 0;
+    s_mockUpShutdownCalls = 0;
     s_mockXbShutdownCalls = 0;
     s_mockLlShutdownCalls = 0;
-    CHECK(AmigaPadManager_Init(&mgr, drivers, 2) == 2);
-    CHECK(s_mockXbInitCalls == 1 && s_mockLlInitCalls == 1);
+    CHECK(AmigaPadManager_Init(&mgr, drivers, 3) == 3);
+    CHECK(s_mockUpInitCalls == 1 && s_mockXbInitCalls == 1 && s_mockLlInitCalls == 1);
 
+    memset(s_mockUpPads, 0, sizeof(s_mockUpPads));
     memset(s_mockXbPads, 0, sizeof(s_mockXbPads));
     memset(s_mockLlPads, 0, sizeof(s_mockLlPads));
+
+    s_mockUpCount = 1;
+    s_mockUpPads[0].id = 0x55500000u;
+    s_mockUpPads[0].connected = 1;
+    s_mockUpPads[0].lowlevel_port = 1;
+    s_mockUpPads[0].caps = AMIGA_PAD_CAP_ANALOG_STICK | AMIGA_PAD_CAP_ANALOG_TRIGGERS | AMIGA_PAD_CAP_RUMBLE;
+    snprintf(s_mockUpPads[0].name, sizeof(s_mockUpPads[0].name), "DualShock 4");
+
     s_mockXbCount = 1;
     s_mockXbPads[0].id = 0x36000000u;
     s_mockXbPads[0].connected = 1;
-    s_mockXbPads[0].lowlevel_port = 1;
+    s_mockXbPads[0].lowlevel_port = 2;
     s_mockXbPads[0].caps = AMIGA_PAD_CAP_ANALOG_STICK | AMIGA_PAD_CAP_ANALOG_TRIGGERS | AMIGA_PAD_CAP_RUMBLE;
     snprintf(s_mockXbPads[0].name, sizeof(s_mockXbPads[0].name), "Xbox 360 Wireless");
 
-    s_mockLlCount = 2;
+    s_mockLlCount = 3;
     s_mockLlPads[0].id = 0x4C4C0001u;
     s_mockLlPads[0].connected = 1;
-    s_mockLlPads[0].lowlevel_port = 1; // duplicate of xbox360w pad 0
+    s_mockLlPads[0].lowlevel_port = 1; // duplicate of unipad pad 0
     snprintf(s_mockLlPads[0].name, sizeof(s_mockLlPads[0].name), "CD32 Pad P1");
     s_mockLlPads[1].id = 0x4C4C0002u;
     s_mockLlPads[1].connected = 1;
-    s_mockLlPads[1].lowlevel_port = 2; // distinct pad on port 2
+    s_mockLlPads[1].lowlevel_port = 2; // duplicate of xbox360w pad 0
     snprintf(s_mockLlPads[1].name, sizeof(s_mockLlPads[1].name), "CD32 Pad P2");
+    s_mockLlPads[2].id = 0x4C4C0003u;
+    s_mockLlPads[2].connected = 1;
+    s_mockLlPads[2].lowlevel_port = 3; // distinct pad on port 3
+    snprintf(s_mockLlPads[2].name, sizeof(s_mockLlPads[2].name), "CD32 Pad P3");
 
     int count = AmigaPadManager_Poll(&mgr);
-    CHECK(count == 2);
-    CHECK(strcmp(mgr.pads[0].name, "Xbox 360 Wireless") == 0);
-    CHECK(strcmp(mgr.pads[1].name, "CD32 Pad P2") == 0);
+    CHECK(count == 3);
+    CHECK(strcmp(mgr.pads[0].name, "DualShock 4") == 0);
+    CHECK(strcmp(mgr.pads[1].name, "Xbox 360 Wireless") == 0);
+    CHECK(strcmp(mgr.pads[2].name, "CD32 Pad P3") == 0);
 
-    // Rumble routes pad 0 -> xbox360w slot 0, pad 1 -> lowlevel slot 1
-    AmigaPadManager_SetRumble(&mgr, 0, 120, 200);
+    // Rumble routes pad 0 -> unipad slot 0, pad 1 -> xbox360w slot 0, pad 2 -> lowlevel slot 2
+    AmigaPadManager_SetRumble(&mgr, 0, 90, 180);
+    CHECK(s_mockUpRumbleSlot == 0 && s_mockUpRumbleLow == 90 && s_mockUpRumbleHigh == 180);
+    AmigaPadManager_SetRumble(&mgr, 1, 120, 200);
     CHECK(s_mockXbRumbleSlot == 0 && s_mockXbRumbleLow == 120 && s_mockXbRumbleHigh == 200);
-    AmigaPadManager_SetRumble(&mgr, 1, 50, 80);
-    CHECK(s_mockLlRumbleSlot == 1 && s_mockLlRumbleLow == 50 && s_mockLlRumbleHigh == 80);
+    AmigaPadManager_SetRumble(&mgr, 2, 50, 80);
+    CHECK(s_mockLlRumbleSlot == 2 && s_mockLlRumbleLow == 50 && s_mockLlRumbleHigh == 80);
 
     AmigaPadManager_Shutdown(&mgr);
-    CHECK(s_mockXbShutdownCalls == 1 && s_mockLlShutdownCalls == 1);
+    CHECK(s_mockUpShutdownCalls == 1 && s_mockXbShutdownCalls == 1 && s_mockLlShutdownCalls == 1);
 }
 
 void TestAnalogSteeringPedalsAndSwitching(void)

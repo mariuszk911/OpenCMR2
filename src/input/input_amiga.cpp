@@ -1,7 +1,7 @@
 // Input on AmigaOS:
 // - Keyboard: the input.device / IDCMP handler in amiga_sys.cpp is the source
 //   of truth for the two keyboard players and raw text entry.
-// - Gamepads: pluggable backend drivers (xbox360w.class, arosx.class,
+// - Gamepads: pluggable backend drivers (unipad.class, xbox360w.class,
 //   lowlevel.library + lowlevel_ext.h) managed through AmigaPadManager and
 //   mapped onto OpenCMR2's analog/digital action interface by AmigaPadEngine.
 //
@@ -98,10 +98,11 @@ void InitPads(void)
 
 #ifdef __AMIGA__
     static const AmigaPadDriver *const kDrivers[] = {
+        &g_amigaPadDriver_unipad,
         &g_amigaPadDriver_xbox360w,
         &g_amigaPadDriver_lowlevel,
     };
-    int active = AmigaPadManager_Init(&s_padManager, kDrivers, 2);
+    int active = AmigaPadManager_Init(&s_padManager, kDrivers, 3);
     Sys_Log("input: gamepad manager initialized (%d active drivers)", active);
 #else
     AmigaPadManager_Init(&s_padManager, NULL, 0);

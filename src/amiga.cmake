@@ -105,7 +105,9 @@ add_library(opencmr2_platform OBJECT
     ${OGLES2_SOURCES}
     input/input_amiga.cpp
     input/amiga_pad_core.cpp
+    input/amiga_pad_unipad.cpp
     input/amiga_pad_xbox360w.cpp
+    ${PROJECT_SOURCE_DIR}/third_party/xbox360w/src/xbox360w_sdk.c
     input/amiga_pad_lowlevel.cpp
     audio/audio_ahi.cpp
     audio/mixer.cpp
@@ -116,7 +118,10 @@ add_library(opencmr2_platform OBJECT
     platform/amiga/minigl_abi_check.cpp)
 target_include_directories(opencmr2_platform PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR} ${GAME_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/port/compat)
-target_include_directories(opencmr2_platform PRIVATE ${MINIGL_INCLUDE_DIR})
+target_include_directories(opencmr2_platform PRIVATE
+    ${MINIGL_INCLUDE_DIR}
+    ${PROJECT_SOURCE_DIR}/third_party/xbox360w/include
+    ${PROJECT_SOURCE_DIR}/third_party/unipad)
 # The float libm overrides must not be folded back into *f calls by GCC, and
 # __builtin_sqrt must expand to fsqrt instead of a fallback call to sqrt.
 set_source_files_properties(platform/amiga/amiga_libfix.c PROPERTIES COMPILE_FLAGS "-fno-builtin -fno-math-errno")
@@ -325,6 +330,21 @@ add_executable(amiga_input_device_test ${PROJECT_SOURCE_DIR}/tests/amiga/input_d
     platform/amiga/amiga_sys.cpp)
 target_include_directories(amiga_input_device_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 opencmr2_amiga_stack(amiga_input_device_test)
+
+# Gamepad driver smoke test: unipad, xbox360w (via SDK), and lowlevel on target.
+add_executable(amiga_gamepad_probe_test ${PROJECT_SOURCE_DIR}/tests/amiga/gamepad_probe_test.cpp
+    input/amiga_pad_core.cpp
+    input/amiga_pad_unipad.cpp
+    input/amiga_pad_xbox360w.cpp
+    ${PROJECT_SOURCE_DIR}/third_party/xbox360w/src/xbox360w_sdk.c
+    input/amiga_pad_lowlevel.cpp
+    platform/amiga/amiga_sys.cpp)
+target_include_directories(amiga_gamepad_probe_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${PROJECT_SOURCE_DIR}/third_party/xbox360w/include
+    ${PROJECT_SOURCE_DIR}/third_party/unipad)
+target_link_libraries(amiga_gamepad_probe_test PRIVATE m)
+opencmr2_amiga_stack(amiga_gamepad_probe_test)
 
 add_executable(amiga_sys_settings_test ${PROJECT_SOURCE_DIR}/tests/amiga/sys_settings_test.c
     platform/amiga/amiga_sys.cpp)

@@ -91,6 +91,47 @@ int16_t ScaleTriggerU8(uint8_t v)
     return (int16_t)(((unsigned int)v * 32767u + 127u) / 255u);
 }
 
+int16_t ScaleTriggerU10(uint16_t v)
+{
+    if (v > 1023u)
+        v = 1023u;
+    // 0 -> 0, 1023 -> 32767 exactly.
+    return (int16_t)(((unsigned int)v * 32767u + 511u) / 1023u);
+}
+
+uint32_t DecodeXInputButtons(uint16_t b)
+{
+    uint32_t btns = 0;
+    if (b & 0x0001u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_DPAD_UP);
+    if (b & 0x0002u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_DPAD_DOWN);
+    if (b & 0x0004u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_DPAD_LEFT);
+    if (b & 0x0008u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_DPAD_RIGHT);
+    if (b & 0x0010u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_START);
+    if (b & 0x0020u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_BACK);
+    if (b & 0x0040u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_LS);
+    if (b & 0x0080u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_RS);
+    if (b & 0x0100u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_LB);
+    if (b & 0x0200u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_RB);
+    if (b & 0x0400u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_GUIDE);
+    if (b & 0x1000u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_A);
+    if (b & 0x2000u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_B);
+    if (b & 0x4000u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_X);
+    if (b & 0x8000u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_Y);
+    return btns;
+}
+
+const char *UniPadTypeName(uint8_t pad_type)
+{
+    switch (pad_type) {
+    case 1: return "Xbox One Controller";
+    case 2: return "Xbox 360 Controller";
+    case 3: return "DualShock 3";
+    case 4: return "DualShock 4";
+    case 5: return "DualSense";
+    default: return "UniPad Controller";
+    }
+}
+
 int16_t ScaleAnalogU8(uint8_t v)
 {
     if (v == 128)
@@ -563,26 +604,7 @@ extern "C" void AmigaPad_ConvertXbox360W(const AmigaPadXbox360WRaw *raw, const c
     out->connected = 1;
     out->lowlevel_port = (raw->port < 4) ? (int8_t)raw->port : -1;
     out->caps = AMIGA_PAD_CAP_ANALOG_STICK | AMIGA_PAD_CAP_ANALOG_TRIGGERS | AMIGA_PAD_CAP_RUMBLE;
-
-    // XB360W_* button bits (Developer/xbox360w.h)
-    uint16_t b = raw->buttons;
-    uint32_t btns = 0;
-    if (b & 0x0001u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_DPAD_UP);
-    if (b & 0x0002u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_DPAD_DOWN);
-    if (b & 0x0004u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_DPAD_LEFT);
-    if (b & 0x0008u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_DPAD_RIGHT);
-    if (b & 0x0010u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_START);
-    if (b & 0x0020u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_BACK);
-    if (b & 0x0040u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_LS);
-    if (b & 0x0080u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_RS);
-    if (b & 0x0100u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_LB);
-    if (b & 0x0200u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_RB);
-    if (b & 0x0400u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_GUIDE);
-    if (b & 0x1000u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_A);
-    if (b & 0x2000u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_B);
-    if (b & 0x4000u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_X);
-    if (b & 0x8000u) btns |= AMIGA_PAD_BIT(AMIGA_PAD_BTN_Y);
-    out->buttons = btns;
+    out->buttons = DecodeXInputButtons(raw->buttons);
 
     // xbox360w.h has Y up = positive; canonical AmigaPadState uses Y up = negative (SDL).
     out->axes[AMIGA_PAD_AXIS_LX] = raw->lx;
@@ -592,6 +614,34 @@ extern "C" void AmigaPad_ConvertXbox360W(const AmigaPadXbox360WRaw *raw, const c
     out->axes[AMIGA_PAD_AXIS_LT] = ScaleTriggerU8(raw->lt);
     out->axes[AMIGA_PAD_AXIS_RT] = ScaleTriggerU8(raw->rt);
     CopyName(out->name, name, "Xbox 360 Wireless");
+}
+
+extern "C" void AmigaPad_ConvertUniPad(const AmigaPadUniPadRaw *raw, AmigaPadState *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->lowlevel_port = -1;
+    if (raw == NULL || !raw->connected)
+        return;
+
+    out->connected = 1;
+    out->lowlevel_port = (raw->port < 4) ? (int8_t)raw->port : -1;
+    out->caps = AMIGA_PAD_CAP_ANALOG_STICK | AMIGA_PAD_CAP_ANALOG_TRIGGERS;
+    if (raw->has_rumble)
+        out->caps |= AMIGA_PAD_CAP_RUMBLE;
+    out->buttons = DecodeXInputButtons(raw->buttons);
+
+    // unipad.h has Y up = positive; canonical AmigaPadState uses Y up = negative (SDL).
+    out->axes[AMIGA_PAD_AXIS_LX] = raw->lx;
+    out->axes[AMIGA_PAD_AXIS_LY] = NegateStickAxis(raw->ly);
+    out->axes[AMIGA_PAD_AXIS_RX] = raw->rx;
+    out->axes[AMIGA_PAD_AXIS_RY] = NegateStickAxis(raw->ry);
+    out->axes[AMIGA_PAD_AXIS_LT] = (raw->lt10 > 0 || raw->lt == 0)
+                                       ? ScaleTriggerU10(raw->lt10)
+                                       : ScaleTriggerU8(raw->lt);
+    out->axes[AMIGA_PAD_AXIS_RT] = (raw->rt10 > 0 || raw->rt == 0)
+                                       ? ScaleTriggerU10(raw->rt10)
+                                       : ScaleTriggerU8(raw->rt);
+    CopyName(out->name, UniPadTypeName(raw->pad_type), "UniPad Controller");
 }
 
 extern "C" int AmigaPad_ConvertLowLevel(int port, uint32_t digital_state, uint32_t analog_state, AmigaPadState *out)

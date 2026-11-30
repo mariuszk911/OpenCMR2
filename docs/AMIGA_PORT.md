@@ -218,7 +218,7 @@ The renderer differences are logged once with an `AMIGA:` prefix.
 | `ADDSIGNED`, `SUBTRACT`, `BUMPENVMAP` texture stages | MiniGL: replaced by `ADD`, `SELECTARG1` and `MODULATE` |
 | Point and spot lights | MiniGL: one directional light |
 | 3D sound | None (AHI has no 3D effects) |
-| Joysticks, gamepads, wheels, force feedback | Gamepads supported via pluggable drivers (`xbox360w.class` for analog sticks/triggers/rumble; `lowlevel.library` fallback for digital CD32/joystick ports 1-3 and Poseidon/Neptune `hid.class` analog/rumble; `arosx.class` planned once it exposes a public state-read API); bindings saved under `[gamepad]` in `controls.amiga`. Steering wheels and force feedback are not supported |
+| Joysticks, gamepads, wheels, force feedback | Gamepads supported via pluggable drivers (`unipad.class` for Xbox/PlayStation analog sticks, 10-bit triggers, and rumble; `xbox360w.class` via the xbox360w SDK for analog sticks/triggers/rumble; `lowlevel.library` fallback for digital CD32/joystick ports 1-3 and Poseidon/Neptune `hid.class` analog/rumble); bindings saved under `[gamepad]` in `controls.amiga`. Steering wheels and force feedback are not supported |
 
 ## libnix and GCC 6.5 gotchas
 

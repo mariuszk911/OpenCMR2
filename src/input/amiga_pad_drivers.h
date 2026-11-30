@@ -89,8 +89,22 @@ typedef struct AmigaPadXbox360WRaw {
     int16_t rx, ry;     /* -32768..32767, up is positive */
 } AmigaPadXbox360WRaw;
 
+/* Decoded input subset of unipad/unipad.h's struct UniPadInfo + pad type. */
+typedef struct AmigaPadUniPadRaw {
+    uint8_t connected;
+    uint8_t port;       /* lowlevel port 0..3, 0xff = not mapped */
+    uint16_t buttons;   /* UNIPADB_* bitmask */
+    uint8_t lt, rt;     /* triggers 0..255 */
+    uint16_t lt10, rt10;/* triggers 0..1023 (full 10-bit resolution) */
+    int16_t lx, ly;     /* -32768..32767, up is positive */
+    int16_t rx, ry;     /* -32768..32767, up is positive */
+    uint8_t pad_type;   /* UNIPADTYPE_* (0..5) */
+    uint8_t has_rumble; /* non-zero if rumble callback available and enabled */
+} AmigaPadUniPadRaw;
+
 /* Portable conversion helpers (compiled on host and Amiga). */
 void AmigaPad_ConvertXbox360W(const AmigaPadXbox360WRaw *raw, const char *name, AmigaPadState *out);
+void AmigaPad_ConvertUniPad(const AmigaPadUniPadRaw *raw, AmigaPadState *out);
 
 /* Converts lowlevel.library ReadJoyPort(port) and optional analogue readout
  * ReadJoyPort(JP_ANALOGUE_PORT_MAGIC | port) into an AmigaPadState.
@@ -98,6 +112,7 @@ void AmigaPad_ConvertXbox360W(const AmigaPadXbox360WRaw *raw, const char *name, 
 int AmigaPad_ConvertLowLevel(int port, uint32_t digital_state, uint32_t analog_state, AmigaPadState *out);
 
 #ifdef __AMIGA__
+extern const AmigaPadDriver g_amigaPadDriver_unipad;
 extern const AmigaPadDriver g_amigaPadDriver_xbox360w;
 extern const AmigaPadDriver g_amigaPadDriver_lowlevel;
 #endif

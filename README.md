@@ -64,11 +64,13 @@ the game's own controller menu (stored in `controls.amiga`). The mouse is not
 used. Ctrl-C in the Shell, or the window's close gadget, quits like the menu's
 Quit.
 
-Gamepads work through `xbox360w.class` (analog sticks, analog triggers, rumble)
-with `lowlevel.library` as a fallback (digital CD32 pads and joysticks on ports
-1-3, plus Poseidon/Neptune `hid.class` analog/rumble where supported; `arosx.class`
-support is planned once it exposes a public state-read API). Steering wheels
-and DirectInput force feedback are not supported.
+Gamepads work through `unipad.class` (Xbox One/Series, Xbox 360, DualShock 3/4,
+and DualSense pads with analog sticks, 10-bit triggers, and rumble) and
+`xbox360w.class` (Xbox 360 / wired Xbox One pads with analog sticks, analog
+triggers, and rumble), with `lowlevel.library` as a fallback (digital CD32 pads
+and joysticks on ports 1-3, plus Poseidon/Neptune `hid.class` analog/rumble
+where supported). Steering wheels and DirectInput force feedback are not
+supported.
 
 ## Settings
 
