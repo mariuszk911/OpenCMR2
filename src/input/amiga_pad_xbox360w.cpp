@@ -18,6 +18,7 @@
 // Pin the cross-binary ABI layout against xbox360w.h (AGENTS.md rule 7).
 static_assert(sizeof(struct XB360WPad) == 20, "XB360WPad ABI size mismatch");
 static_assert(offsetof(struct XB360WState, pad) == 82, "XB360WState.pad ABI offset mismatch");
+static_assert(sizeof(struct XB360WState) == 162, "XB360WState ABI size mismatch");
 
 namespace {
 

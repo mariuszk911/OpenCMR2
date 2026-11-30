@@ -1,0 +1,4 @@
+unipad.class developer header (include/unipad/unipad.h), unmodified.
+Source: https://github.com/LemaruX/unipad.class tag v0.12 (state ABI v4).
+Mozilla Public License 2.0 (SPDX header in unipad/unipad.h).
+Included by src/input/amiga_pad_unipad.cpp (Domain B only).

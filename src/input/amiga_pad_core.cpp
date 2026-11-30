@@ -562,7 +562,7 @@ extern "C" int AmigaPadManager_Poll(AmigaPadManager *mgr)
                 continue;
             int ll_port = local[s].lowlevel_port;
             if (is_lowlevel && ll_port >= 0 && ll_port < 4 && (claimed_ll_ports & (1u << ll_port)))
-                continue; // Already reported with full analog fidelity by xbox360w.
+                continue; // Already reported with full analog fidelity by a higher-priority driver.
             if (ll_port >= 0 && ll_port < 4)
                 claimed_ll_ports |= (uint8_t)(1u << ll_port);
 
@@ -596,6 +596,8 @@ extern "C" void AmigaPadManager_SetRumble(AmigaPadManager *mgr, int pad_index, u
 
 extern "C" void AmigaPad_ConvertXbox360W(const AmigaPadXbox360WRaw *raw, const char *name, AmigaPadState *out)
 {
+    if (out == NULL)
+        return;
     memset(out, 0, sizeof(*out));
     out->lowlevel_port = -1;
     if (raw == NULL || !raw->connected)
@@ -618,6 +620,8 @@ extern "C" void AmigaPad_ConvertXbox360W(const AmigaPadXbox360WRaw *raw, const c
 
 extern "C" void AmigaPad_ConvertUniPad(const AmigaPadUniPadRaw *raw, AmigaPadState *out)
 {
+    if (out == NULL)
+        return;
     memset(out, 0, sizeof(*out));
     out->lowlevel_port = -1;
     if (raw == NULL || !raw->connected)

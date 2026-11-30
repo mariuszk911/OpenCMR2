@@ -154,6 +154,20 @@ void TestPacketConverters(void)
     CHECK(pad.axes[AMIGA_PAD_AXIS_LT] > 16000 && pad.axes[AMIGA_PAD_AXIS_LT] < 16800);
     CHECK(strcmp(pad.name, "Xbox 360 Controller") == 0);
 
+    // xbox360w edge cases: NULL/disconnected, unmapped port 0xff, empty name fallback
+    AmigaPad_ConvertXbox360W(NULL, "ignored", &pad);
+    CHECK(pad.connected == 0 && pad.lowlevel_port == -1);
+    xb.connected = 0;
+    AmigaPad_ConvertXbox360W(&xb, "ignored", &pad);
+    CHECK(pad.connected == 0 && pad.lowlevel_port == -1);
+    xb.connected = 1;
+    xb.port = 0xff;
+    AmigaPad_ConvertXbox360W(&xb, NULL, &pad);
+    CHECK(pad.connected == 1 && pad.lowlevel_port == -1);
+    CHECK(strcmp(pad.name, "Xbox 360 Wireless") == 0);
+    AmigaPad_ConvertXbox360W(&xb, "", &pad);
+    CHECK(strcmp(pad.name, "Xbox 360 Wireless") == 0);
+
     // unipad conversion: 10-bit triggers, Y inverted, DualSense pad_type, rumble off
     AmigaPadUniPadRaw up = {};
     up.connected = 1;
@@ -176,9 +190,10 @@ void TestPacketConverters(void)
     CHECK((pad.caps & AMIGA_PAD_CAP_ANALOG_STICK) != 0);
     CHECK((pad.caps & AMIGA_PAD_CAP_ANALOG_TRIGGERS) != 0);
     CHECK((pad.caps & AMIGA_PAD_CAP_RUMBLE) == 0);
-    CHECK((pad.buttons & AMIGA_PAD_BIT(AMIGA_PAD_BTN_B)) != 0);
-    CHECK((pad.buttons & AMIGA_PAD_BIT(AMIGA_PAD_BTN_LB)) != 0);
-    CHECK((pad.buttons & AMIGA_PAD_BIT(AMIGA_PAD_BTN_START)) != 0);
+    // Exact button bitmask proves UNIPADB_SHARE (0x0800) sets no unexpected bit.
+    CHECK(pad.buttons == (AMIGA_PAD_BIT(AMIGA_PAD_BTN_B) |
+                          AMIGA_PAD_BIT(AMIGA_PAD_BTN_LB) |
+                          AMIGA_PAD_BIT(AMIGA_PAD_BTN_START)));
     CHECK(pad.axes[AMIGA_PAD_AXIS_LX] == 12345);
     CHECK(pad.axes[AMIGA_PAD_AXIS_LY] == -32767);
     CHECK(pad.axes[AMIGA_PAD_AXIS_RY] == 32767);
@@ -186,9 +201,9 @@ void TestPacketConverters(void)
     CHECK(pad.axes[AMIGA_PAD_AXIS_LT] > 16300 && pad.axes[AMIGA_PAD_AXIS_LT] < 16500);
     CHECK(strcmp(pad.name, "DualSense") == 0);
 
-    // unipad fallback to 8-bit triggers when 10-bit is 0 + rumble enabled + Xbox One name
+    // unipad fallback to 8-bit triggers when 10-bit is 0 + rumble enabled + pad_type names
     up.lt10 = 0;
-    up.rt10 = 0;
+    up.rt10 = 2000; // > 1023 clamped to 32767
     up.lt = 255;
     up.rt = 0;
     up.port = 1;
@@ -198,8 +213,25 @@ void TestPacketConverters(void)
     CHECK(pad.lowlevel_port == 1);
     CHECK((pad.caps & AMIGA_PAD_CAP_RUMBLE) != 0);
     CHECK(pad.axes[AMIGA_PAD_AXIS_LT] == 32767);
-    CHECK(pad.axes[AMIGA_PAD_AXIS_RT] == 0);
+    CHECK(pad.axes[AMIGA_PAD_AXIS_RT] == 32767);
     CHECK(strcmp(pad.name, "Xbox One Controller") == 0);
+
+    up.pad_type = 2; AmigaPad_ConvertUniPad(&up, &pad); CHECK(strcmp(pad.name, "Xbox 360 Controller") == 0);
+    up.pad_type = 3; AmigaPad_ConvertUniPad(&up, &pad); CHECK(strcmp(pad.name, "DualShock 3") == 0);
+    up.pad_type = 4; AmigaPad_ConvertUniPad(&up, &pad); CHECK(strcmp(pad.name, "DualShock 4") == 0);
+    up.pad_type = 0; AmigaPad_ConvertUniPad(&up, &pad); CHECK(strcmp(pad.name, "UniPad Controller") == 0);
+    up.pad_type = 99; AmigaPad_ConvertUniPad(&up, &pad); CHECK(strcmp(pad.name, "UniPad Controller") == 0);
+
+    // unipad NULL / disconnected / out-of-range port
+    AmigaPad_ConvertUniPad(NULL, &pad);
+    CHECK(pad.connected == 0 && pad.lowlevel_port == -1);
+    up.connected = 0;
+    AmigaPad_ConvertUniPad(&up, &pad);
+    CHECK(pad.connected == 0 && pad.lowlevel_port == -1);
+    up.connected = 1;
+    up.port = 4;
+    AmigaPad_ConvertUniPad(&up, &pad);
+    CHECK(pad.connected == 1 && pad.lowlevel_port == -1);
 
     // lowlevel digital CD32 pad: digital-only, no CAP_RUMBLE
     uint32_t cd32 = (1u << 28) | (1u << 1) | (1u << 22) | (1u << 19); // GAMECTLR | LEFT | RED | FORWARD
@@ -289,6 +321,20 @@ void TestDriverManagerDedup(void)
     CHECK(s_mockXbRumbleSlot == 0 && s_mockXbRumbleLow == 120 && s_mockXbRumbleHigh == 200);
     AmigaPadManager_SetRumble(&mgr, 2, 50, 80);
     CHECK(s_mockLlRumbleSlot == 2 && s_mockLlRumbleLow == 50 && s_mockLlRumbleHigh == 80);
+
+    // Unmapped USB pads (lowlevel_port == -1) must not block lowlevel ports 1..3,
+    // and total pads saturate cleanly at AMIGA_PAD_MAX_PADS (4).
+    s_mockUpCount = 1;
+    s_mockUpPads[0].lowlevel_port = -1;
+    s_mockXbCount = 1;
+    s_mockXbPads[0].lowlevel_port = -1;
+    s_mockLlCount = 3; // ports 1, 2, 3 -> 5 total candidates, capped at 4
+    count = AmigaPadManager_Poll(&mgr);
+    CHECK(count == AMIGA_PAD_MAX_PADS);
+    CHECK(strcmp(mgr.pads[0].name, "DualShock 4") == 0);
+    CHECK(strcmp(mgr.pads[1].name, "Xbox 360 Wireless") == 0);
+    CHECK(strcmp(mgr.pads[2].name, "CD32 Pad P1") == 0);
+    CHECK(strcmp(mgr.pads[3].name, "CD32 Pad P2") == 0);
 
     AmigaPadManager_Shutdown(&mgr);
     CHECK(s_mockUpShutdownCalls == 1 && s_mockXbShutdownCalls == 1 && s_mockLlShutdownCalls == 1);

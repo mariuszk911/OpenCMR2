@@ -1,0 +1,5 @@
+xbox360w helper SDK (Developer/include/xbox360w.h, xbox360w_sdk.h,
+Developer/src/xbox360w_sdk.c), unmodified.
+Source: local xbox360w-wired repository (Poseidon/Neptune xbox360w class).
+MIT licence (LICENSE).
+Built by src/amiga.cmake (Domain B only); only the SDK headers and source are kept.

@@ -20,8 +20,10 @@
 // Pin the cross-binary ABI layout against unipad/unipad.h (AGENTS.md rule 7).
 static_assert(sizeof(struct UniPadInfo) == 28, "UniPadInfo ABI size mismatch");
 static_assert(offsetof(struct UniPads, us_Pad) == 54, "UniPads.us_Pad ABI offset mismatch");
+static_assert(offsetof(struct UniPads, us_Rumble) == 170, "UniPads.us_Rumble ABI offset mismatch");
 static_assert(offsetof(struct UniPads, us_SetMotors) == 176, "UniPads.us_SetMotors ABI offset mismatch");
 static_assert(offsetof(struct UniPads, us_PadType) == 182, "UniPads.us_PadType ABI offset mismatch");
+static_assert(sizeof(struct UniPads) == 186, "UniPads ABI size mismatch");
 
 namespace {
 
@@ -70,11 +72,15 @@ void SetRumbleHw(int hw, uint8_t low, uint8_t high)
     if (st != NULL) {
         ObtainSemaphoreShared(&st->us_Sem);
         Permit();
-        if (st->us_Version >= 3 && st->us_SetMotors != NULL &&
-            (ULONG)hw < (ULONG)st->us_NumPads && hw < UNIPADSTATE_PADS) {
-            st->us_SetMotors((ULONG)hw, (ULONG)low, (ULONG)high, 0, 0);
-            s_lastLow[hw] = low;
-            s_lastHigh[hw] = high;
+        bool ext_layout_ok = (st->us_PadSize == sizeof(struct UniPadInfo) &&
+                              st->us_NumPads == UNIPADSTATE_PADS);
+        if (ext_layout_ok && st->us_Version >= 3 && st->us_SetMotors != NULL &&
+            hw < UNIPADSTATE_PADS) {
+            LONG ok = st->us_SetMotors((ULONG)hw, (ULONG)low, (ULONG)high, 0, 0);
+            if (ok != 0 || (low == 0 && high == 0)) {
+                s_lastLow[hw] = low;
+                s_lastHigh[hw] = high;
+            }
         }
         ReleaseSemaphore(&st->us_Sem);
     } else {
@@ -133,9 +139,13 @@ int Poll(AmigaPadState *out_pads, int max_pads)
             const uint8_t *base = (const uint8_t *)st->us_Pad;
             for (int i = 0; i < numpads; i++)
                 memcpy(&snapshot[i], base + (size_t)i * (size_t)st->us_PadSize, sizeof(struct UniPadInfo));
-            if (version >= 3 && st->us_SetMotors != NULL && st->us_Rumble != 0)
+            // Fields after us_Pad[] (v2+: us_Rumble, us_SetMotors, us_PadType) are at
+            // compile-time offsets only when us_PadSize and us_NumPads match our ABI.
+            bool ext_layout_ok = (st->us_PadSize == sizeof(struct UniPadInfo) &&
+                                  st->us_NumPads == UNIPADSTATE_PADS);
+            if (ext_layout_ok && version >= 3 && st->us_SetMotors != NULL && st->us_Rumble != 0)
                 has_rumble = 1;
-            if (version >= 4) {
+            if (ext_layout_ok && version >= 4) {
                 for (int i = 0; i < numpads; i++)
                     pad_types[i] = st->us_PadType[i];
             }
@@ -147,13 +157,13 @@ int Poll(AmigaPadState *out_pads, int max_pads)
     }
 
     if (!ok) {
-        if (st == NULL && s_seenSemaphore) {
+        if (s_seenSemaphore) {
             s_seenSemaphore = false;
-            s_lastProbeMs = Sys_GetTicks();
-            s_probedOnce = true;
             memset(s_lastLow, 0, sizeof(s_lastLow));
             memset(s_lastHigh, 0, sizeof(s_lastHigh));
         }
+        s_lastProbeMs = Sys_GetTicks();
+        s_probedOnce = true;
         return 0;
     }
 
@@ -162,14 +172,18 @@ int Poll(AmigaPadState *out_pads, int max_pads)
         Sys_Log("input: unipad semaphore detected (v%u)", (unsigned)version);
     }
 
-    int count = 0;
-    for (int hw = 0; hw < numpads && count < max_pads; hw++) {
+    // Clear cached rumble for every disconnected slot regardless of max_pads.
+    for (int hw = 0; hw < numpads; hw++) {
         if (!snapshot[hw].up_Connected) {
-            // Clear cached rumble when a pad disconnects so reconnects resend cleanly.
             s_lastLow[hw] = 0;
             s_lastHigh[hw] = 0;
-            continue;
         }
+    }
+
+    int count = 0;
+    for (int hw = 0; hw < numpads && count < max_pads; hw++) {
+        if (!snapshot[hw].up_Connected)
+            continue;
 
         AmigaPadUniPadRaw raw;
         raw.connected = snapshot[hw].up_Connected;
