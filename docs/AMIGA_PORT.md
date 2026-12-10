@@ -258,6 +258,9 @@ The toolchain has traps that ordinary C and C++ fall into. The rules are in
 5. `src/port/menu_layout.h` and `src/port/x87single.h` stand in for
    `game/Menu.h` and `game/X87Single.h`. Their host tests catch most upstream
    changes to those headers; also diff the copied parts against them.
+   `src/port/game_colour_order.cpp` lists the colour globals whose x86 literals
+   it rewrites at startup; the `game_colours` test fails if a literal changed
+   upstream, so update the table (and its expected values) then.
 6. `src/video/bink_decoder.{h,cpp}` carries fork changes; re-check the
    reference hashes in [VIDEO.md](VIDEO.md) after merging it.
 7. Run the game on the target before calling the sync done.

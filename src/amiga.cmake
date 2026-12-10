@@ -67,6 +67,7 @@ add_library(cmr2_game OBJECT
     port/disk.cpp
     port/finish_record_disk.cpp
     port/font_pcf.cpp
+    port/game_colour_order.cpp
     port/leaderboard_disk.cpp
     port/light_preset_disk.cpp
     port/member_decode.cpp

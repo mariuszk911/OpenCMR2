@@ -469,10 +469,10 @@ extern "C" unsigned long long Gfx_PrepareWindow(void)
 extern "C" const char *Gfx_GetRendererName(void)
 {
 #ifdef OPENCMR2_AMIGA
-    // PORT: AMIGA: the game stores this name as the "graphics card" and resets
-    // its configuration when it changes. The GLES2 renderer keeps MiniGL's
-    // name so that switching [video] renderer does not reset the settings.
-    return "OpenCMR2 MiniGL";
+    // PORT: AMIGA: display-only name for the GLES2 renderer (the menu shows
+    // it); the stored "graphics card" key is the constant in
+    // CGraphics::InitializeDirectX, so renaming this does not reset settings.
+    return "OpenCMR2 OGLES2";
 #endif
     return ChooseBackend() == BACKEND_GL ? "OpenCMR2 OpenGL" : "OpenCMR2 SDL_GPU";
 }

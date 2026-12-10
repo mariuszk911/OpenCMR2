@@ -118,6 +118,12 @@ def main():
                  "g_unk0x005270fc", "g_unk0x00527100"):
         require_rgba(rally_data, name, "game/RallyData.cpp")
 
+    # The split-bar marker word keeps its x86 literal: its reader takes bytes
+    # with shifts, which is right for that value on every byte order. The
+    # other HUD colours are stored by port/game_colour_order.cpp.
+    require("(BYTE)(markerColour >> 8)" in rally_data and "0x28ddbdbc" in rally_data,
+            "game/RallyData.cpp: the split-bar marker must keep its x86 literal and shift reader")
+
     if FAILURES:
         for failure in FAILURES:
             print("portability_source_guard: " + failure, file=sys.stderr)

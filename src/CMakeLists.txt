@@ -68,6 +68,7 @@ add_library(opencmr2_platform STATIC
     port/disk.cpp
     port/finish_record_disk.cpp
     port/font_pcf.cpp
+    port/game_colour_order.cpp
     port/intdiv.cpp
     port/leaderboard_disk.cpp
     port/light_preset_disk.cpp

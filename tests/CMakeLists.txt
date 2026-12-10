@@ -593,6 +593,12 @@ add_executable(menu_colours_test menu_colours.cpp)
 target_link_libraries(menu_colours_test PRIVATE opencmr2_platform)
 add_test(NAME menu_colours COMMAND menu_colours_test)
 
+# The game's x86-literal colour globals are stored as R, G, B, A bytes at
+# startup by a fork-owned fixup instead of edits in game/.
+add_executable(game_colours_test game_colours.cpp)
+target_link_libraries(game_colours_test PRIVATE opencmr2_platform)
+add_test(NAME game_colours COMMAND game_colours_test)
+
 add_executable(vector_sprites_test vector_sprites.cpp)
 target_link_libraries(vector_sprites_test PRIVATE opencmr2_platform)
 add_test(NAME vector_sprites COMMAND vector_sprites_test)

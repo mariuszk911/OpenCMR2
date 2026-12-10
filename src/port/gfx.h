@@ -221,7 +221,7 @@ enum GfxTextureTransform {
    (SDL_WindowFlags; OpenGL's context is chosen with its window). */
 unsigned long long Gfx_PrepareWindow(void);
 /* The renderer's name for the graphics menu: "OpenCMR2 SDL_GPU" or
-   "OpenCMR2 OpenGL". */
+   "OpenCMR2 OpenGL"; on AmigaOS "OpenCMR2 MiniGL" or "OpenCMR2 OGLES2". */
 const char *Gfx_GetRendererName(void);
 /* Creates the GPU device on first use and sets the back buffer size and
    window mode (it may be called again to change them). */

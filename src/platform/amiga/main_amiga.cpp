@@ -6,6 +6,7 @@
  */
 #include "platform/amiga/amiga_platform.h"
 #include "platform/amiga/amiga_save_notice.h"
+#include "port/game_colour_order.h"
 #include "port/save_image_disk.h"
 #include "port/sys.h"
 #include "diagnostics/timing.h"
@@ -37,6 +38,7 @@ int main(int argc, char **argv)
     SavedImageDisk_SetRejectHandler(ReportRefusedSave);
     Diagnostics::StartProfileFromEnvironment();
     Diagnostics::ReplayTrace_StartFromOptions();
+    GameColours_StoreX86Order();
     const unsigned int code = CMain::Initialize(Sys_GetCommandLine());
     Diagnostics::StopProfile();
     Diagnostics::ReplayTrace_Stop();

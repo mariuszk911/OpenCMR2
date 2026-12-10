@@ -3,6 +3,7 @@
 
 #include "platform/platform.h"
 #include "port/types.h"
+#include "port/game_colour_order.h"
 #include "port/sys.h"
 #include "diagnostics/timing.h"
 #include "main.h"
@@ -19,6 +20,7 @@ int main(int argc, char **argv)
     if (!Platform_Init(argc, argv))
         return Platform_WasSetupCanceled() ? 0 : 1;
     Diagnostics::StartProfileFromEnvironment();
+    GameColours_StoreX86Order();
     unsigned int code = CMain::Initialize(Sys_GetCommandLine());
     Diagnostics::StopProfile();
     Platform_Shutdown();
