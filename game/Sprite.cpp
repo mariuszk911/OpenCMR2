@@ -423,9 +423,10 @@ int Sprite_FillRect(BYTE *unused, short *pRect, BYTE *pColour, int layer)
                 y = 0;
             }
             y0 = y;
-            if (h + y0 > (int)g_pGraphics->resY)
+            if (h + y0 > (int)g_pGraphics->resY) { // PORT: the -1 is clip-only (CMR2 0x4a5efa)
                 h = (short)g_pGraphics->resX - y;
                 h -= 1;
+            }
             a[0] = (int)FTOI(__int64, X87S_MUL((double)x0, CGraphics::m_65536));
             c[0] = a[0];
             a[1] = (int)FTOI(__int64, X87S_MUL((double)y0, CGraphics::m_65536));
