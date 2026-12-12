@@ -3,10 +3,12 @@
 #include "port/save_image_disk.h"
 #include "port/sys.h"
 // The original sums the two packed DWORDs, including both high shorts.
+// PORT: AMIGA: build the DWORDs from the shorts as little-endian did.
 inline int OptionMenu_AddPackedScreenRectangleWords(int *pWords)
 {
-    int value = pWords[1];
-    value += pWords[0];
+    const unsigned short *p = (const unsigned short *)pWords;
+    int value = (int)(p[2] | (unsigned)p[3] << 16);
+    value += (int)(p[0] | (unsigned)p[1] << 16);
     return value;
 }
 
@@ -10033,7 +10035,7 @@ void OptionMenu_DrawResultsRallyInfo(int damagePane)
                       OptionMenu_AddPackedScreenRectangleWords((int *)g_gameInfoDrawRect),
                       (int)g_pGraphics->resY * 0x17c / 0x1e0, g_optionTextColours, 0x14);
         Font_DrawText(1, CFrontend::GetTextString(0xf9),
-                      g_gameInfoDrawRect[2] / 2 + *(int *)&g_gameInfoDrawRect[0],
+                      g_gameInfoDrawRect[2] / 2 + g_gameInfoDrawRect[0], // PORT: AMIGA: x, not an int view
                       (int)g_pGraphics->resY * 0x17c / 0x1e0, g_optionTextColours, 0x12);
         int idx = OptionMenu_GetControlSetupMenu()->items[Menu_FindItem(OptionMenu_GetControlSetupMenu(), 2)].max;
         t = FixDiv(OptionMenu_GetRecordPercentage(CGameInfo::GetActiveOptionSlot(), OptionMenu_GetColumnWeight(idx), 1) << 16,
