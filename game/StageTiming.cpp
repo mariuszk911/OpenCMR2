@@ -5149,7 +5149,9 @@ void CarPart_UpdateVibrationAngle(void)
             target = g_carPartVibrationOffsets[index] - step;
     }
     g_carPartVibrationOffsets[index] = target;
-    *(short *)&g_carPartVibrationAngle = (short)(int)FTOI(__int64, X87S_MUL((double)target, g_fixedRadiansToAngle12));
+    // PORT: AMIGA: the readers take the low half; store it there, as little-endian did.
+    g_carPartVibrationAngle = (g_carPartVibrationAngle & ~0xffff) |
+        (unsigned short)(short)(int)FTOI(__int64, X87S_MUL((double)target, g_fixedRadiansToAngle12));
 }
 
 BYTE Car_GetDrawnFlag(int index);
