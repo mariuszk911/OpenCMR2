@@ -12,13 +12,13 @@
 
 extern int g_optionTextColours[3];
 extern int g_optionTextBrightColours[3];
-extern int g_unk0x005297ac[6];
-extern int g_unk0x00527378;
+extern int g_resultTextColours[6];
+extern int g_optionPulseColour;
 extern int g_highlightRowColour;
-extern int g_unk0x005270ec;
-extern int g_unk0x005270f0;
-extern int g_unk0x005270fc;
-extern int g_unk0x00527100;
+extern int g_splitPanelEdgeColour;
+extern int g_splitPanelFillColour;
+extern int g_splitPanelTextColour;
+extern int g_splitPanelShadowColour;
 
 static void Check(bool ok, const char *what)
 {
@@ -44,20 +44,20 @@ int main()
     ExpectRgba(&g_optionTextBrightColours[1], 0xff, 0xff, 0xff, 0x80, "bright colour 1 is half-transparent white");
     ExpectRgba(&g_optionTextBrightColours[2], 0x4f, 0x4f, 0x4f, 0x40, "bright colour 2 is quarter-transparent charcoal");
 
-    ExpectRgba(&g_unk0x005297ac[0], 0x4f, 0x4f, 0x4f, 0xff, "results colour 0");
-    ExpectRgba(&g_unk0x005297ac[1], 0x4f, 0x4f, 0x4f, 0x40, "results colour 1");
-    ExpectRgba(&g_unk0x005297ac[2], 0xff, 0xff, 0xff, 0xff, "results colour 2");
-    ExpectRgba(&g_unk0x005297ac[3], 0x4f, 0x4f, 0x4f, 0xff, "results colour 3");
-    ExpectRgba(&g_unk0x005297ac[4], 0x20, 0x20, 0x20, 0x20, "results colour 4");
-    ExpectRgba(&g_unk0x005297ac[5], 0x00, 0x00, 0x00, 0x00, "results colour 5");
+    ExpectRgba(&g_resultTextColours[0], 0x4f, 0x4f, 0x4f, 0xff, "results colour 0");
+    ExpectRgba(&g_resultTextColours[1], 0x4f, 0x4f, 0x4f, 0x40, "results colour 1");
+    ExpectRgba(&g_resultTextColours[2], 0xff, 0xff, 0xff, 0xff, "results colour 2");
+    ExpectRgba(&g_resultTextColours[3], 0x4f, 0x4f, 0x4f, 0xff, "results colour 3");
+    ExpectRgba(&g_resultTextColours[4], 0x20, 0x20, 0x20, 0x20, "results colour 4");
+    ExpectRgba(&g_resultTextColours[5], 0x00, 0x00, 0x00, 0x00, "results colour 5");
 
-    ExpectRgba(&g_unk0x00527378, 0xc6, 0x54, 0x54, 0xff, "highlight row colour");
+    ExpectRgba(&g_optionPulseColour, 0xc6, 0x54, 0x54, 0xff, "highlight row colour");
     ExpectRgba(&g_highlightRowColour, 0x4f, 0x4f, 0x4f, 0x80, "selected row colour");
 
-    ExpectRgba(&g_unk0x005270ec, 0xf3, 0x5c, 0x00, 0xff, "split panel accent");
-    ExpectRgba(&g_unk0x005270f0, 0xff, 0x00, 0x00, 0xff, "split panel red");
-    ExpectRgba(&g_unk0x005270fc, 0x4f, 0x4f, 0x4f, 0xff, "split panel text");
-    ExpectRgba(&g_unk0x00527100, 0x4f, 0x4f, 0x4f, 0x80, "split panel shadow");
+    ExpectRgba(&g_splitPanelEdgeColour, 0xf3, 0x5c, 0x00, 0xff, "split panel accent");
+    ExpectRgba(&g_splitPanelFillColour, 0xff, 0x00, 0x00, 0xff, "split panel red");
+    ExpectRgba(&g_splitPanelTextColour, 0x4f, 0x4f, 0x4f, 0xff, "split panel text");
+    ExpectRgba(&g_splitPanelShadowColour, 0x4f, 0x4f, 0x4f, 0x80, "split panel shadow");
 
     std::puts("menu_colours: OK");
     return 0;

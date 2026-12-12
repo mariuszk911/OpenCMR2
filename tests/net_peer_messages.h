@@ -6,7 +6,7 @@
 #define OPENCMR2_TESTS_NET_PEER_MESSAGES_H
 
 #define PEER_PORT 28620
-// The game's application GUID, int[4] (game/GameInfo.cpp g_unk0x00511cd8).
+// The game's application GUID, int[4] (game/GameInfo.cpp g_networkApplicationGuid).
 #define PEER_APP_WORDS { 0x1bff2d87, 0x11d24cb7, 0x60004cb1, (int)0xe0014e08 }
 
 // Setup packet (type 2 from the Amiga host, type 3 from the Linux guest).

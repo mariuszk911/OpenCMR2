@@ -33,6 +33,7 @@ option(AMIGAOS "Build the native AmigaOS 68k target" OFF)
 # Task 0.1 section timing: off by default so normal builds contain no clock
 # call or timing accounting in the draw path. Only meaningful for AMIGAOS.
 option(OPENCMR2_MINIGL_SECTION_TIMING "Amiga MiniGL per-section timing counters (diagnostic build)" OFF)
+option(OPENCMR2_BUILD_TESTS "Build the test suite" ON)
 
 # Target identity for the fork-owned platform layer. The host builds leave
 # both macros undefined, so no ad-hoc #ifdef in the sources decides this.
@@ -119,6 +120,7 @@ if(NOT AMIGAOS)
         include(FetchContent)
         set(SDL_SHARED ON CACHE BOOL "" FORCE)
         set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+        set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
         set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
         set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
         FetchContent_Declare(SDL3
@@ -138,7 +140,7 @@ add_subdirectory(src)
 
 # The tests run on the build machine; the Android build is the game alone and
 # the Amiga target has no test harness yet.
-if(NOT ANDROID AND NOT AMIGAOS)
+if(NOT ANDROID AND NOT AMIGAOS AND OPENCMR2_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()

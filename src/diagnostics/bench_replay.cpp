@@ -17,10 +17,10 @@
 
 int Replay_Save(BYTE *pBuffer, char *pName);
 char *Race_GetStagePathBuffer38444(void);
-extern char *g_unk0x0051931c[9];  // the country codes (FIN..JAP) of the stage file names
-extern char g_str0x0051942c[];    // "%s\Game\DemoRuns\%s%.2d", the game's DemoRuns path
-extern char g_str0x005192dc[];    // "%sH.rpl"
-extern char g_str0x005192d4[];    // "%sL.rpl"
+extern char *g_countryCodes[9];  // the country codes (FIN..JAP) of the stage file names
+extern char g_strStageDemoRunFormat[];    // "%s\Game\DemoRuns\%s%.2d", the game's DemoRuns path
+extern char g_strDemoRunHighFormat[];    // "%sH.rpl"
+extern char g_strDemoRunLowFormat[];    // "%sL.rpl"
 
 // Offset of Car::type (game/Car.h, 0xb1b) in the car state a type 0 lane
 // starts from: the original 32-bit Car layout, as the replay file stores it
@@ -73,9 +73,9 @@ int ResolveAttractRun(AttractRun *run)
     }
     // The attract's demo file, named as Replay_LoadSelectedRun names it.
     char stem[300], path[310];
-    snprintf(stem, sizeof(stem), g_str0x0051942c, CInstallInfo::GetGameHDPath(), g_unk0x0051931c[found.country],
+    snprintf(stem, sizeof(stem), g_strStageDemoRunFormat, CInstallInfo::GetGameHDPath(), g_countryCodes[found.country],
              found.stage + 1);
-    snprintf(path, sizeof(path), high ? g_str0x005192dc : g_str0x005192d4, stem);
+    snprintf(path, sizeof(path), high ? g_strDemoRunHighFormat : g_strDemoRunLowFormat, stem);
     void *file = CFileBuffer::GetGenericFileBuffer(path, 1);
     if (file == NULL) {
         Sys_Log("bench replay: %s not found; the attract keeps its stages", path);

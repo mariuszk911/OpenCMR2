@@ -32,26 +32,26 @@
 
 BOOL CGame::m_shouldExit = FALSE;
 BOOL CGame::m_isActive = FALSE;
-int CGame::m_unk0x0059ce14;
-int CGame::m_unk0x0059ce18;
+int CGame::m_objectRenderMode;
+int CGame::m_drawnMeshTriangleCount;
 // GLOBAL: CMR2 0x0059ce1c
 int CGame::m_unk0x0059ce1c;
-int CGame::m_unk0x0059ce20;
+int CGame::m_drawnOverlayTriangleCount;
 int CGame::m_deferredDrawCount;
 int CGame::m_transparentDrawCount;
 void *CGame::m_deferredDrawObjects[4096];
 void *CGame::m_transparentDrawNodes[4096];
-int CGame::m_unk0x005207f8 = 3;
-int CGame::m_unk0x00663dc4;
+int CGame::m_sectorDrawState = 3;
+int CGame::m_gameInputFocusState;
 DPlayConnection CGame::m_connections[10];
 BYTE CGame::m_maxConnections;
 
-int CGame::m_unk0x00523c58 = -1;
-int CGame::m_unk0x00523c5c = -1;
+int CGame::m_lastDispatchedResourceMode = -1;
+int CGame::m_dispatchedResourceMode = -1;
 // GLOBAL: CMR2 0x00817da0
 CallbackStateMachine CGame::m_frontendCallbackMachine;
-int CGame::m_unk0x0052ea4c;
-BYTE CGame::m_unk0x0052ea51;
+int CGame::m_frontendResourceMode;
+BYTE CGame::m_startupFlag;
 // GLOBAL: CMR2 0x00817eb0
 bool CGame::m_frontendCallbackInitialized = false;
 // GLOBAL: CMR2 0x00817d98
@@ -71,14 +71,15 @@ CallbackStateRecord *CGame::m_currentCallbackRecord;
 
 BYTE CGame::m_unk0x00523d68 = 1;
 BYTE CGame::m_unk0x008180f9;
-BYTE CGame::m_unk0x008180fc;
-BYTE CGame::m_unk0x00516120 = 1;
-BYTE CGame::m_unk0x00531768;
-BYTE CGame::m_unk0x0052ea58;
-BYTE CGame::m_unk0x0052ea59;
+BYTE CGame::m_bootConfigurationStateByte;
+BYTE CGame::m_configurationStateByte = 1;
+BYTE CGame::m_profileSelectionState;
+BYTE CGame::m_optionRefreshRequested;
+BYTE CGame::m_secondaryOptionStateByte;
 
+// Number of registered callbacks; see CGame::RegisterCallback.
 // GLOBAL: CMR2 0x00593ba0;
-int CGame::m_unk0x00593ba0;
+int CGame::m_callbackCount;
 
 // GLOBAL: CMR2 0x005939a0
 void *CGame::m_callbacks[64];
@@ -89,27 +90,28 @@ BYTE CGame::m_unk0x005a1819;
 // GLOBAL: CMR2 0x005a1820
 SessionPlayerRecord CGame::m_sessionPlayers[7];
 int CGame::m_unk0x005a1e34;
-bool CGame::m_unk0x005a1fc0;
+bool CGame::m_localNetworkPlayerCreated;
 void *CGame::m_pDirectPlay4A = NULL;
 // GLOBAL: CMR2 0x005a1ea0
 NetPlayerID CGame::m_localPlayerId = NULL;
 
 void *CGame::m_pDirectPlayLobby3A;
 
-BOOL CGame::m_unk0x005a1fbc;
-void *CGame::m_unk0x005a1fb8;
+// Size in bytes of m_networkReceiveBuffer (see Network_PollReceivedMessageBuffer).
+BOOL CGame::m_networkReceiveBufferSize;
+void *CGame::m_networkReceiveBuffer;
 
 
 
 // Boot states of the grouped callback machine (functions next to
 // CGame::InitializeGame; the render halves are not written yet).
-void Game_DrawBootTextureScreen(CallbackStateMachine *p1, BYTE p2);
-void Game_WaitForButtonOrSplashTimeout(CallbackStateMachine *p1, BYTE p2);
-void Game_WaitForSplashTimeout(CallbackStateMachine *p1, BYTE p2);
-void Game_RunFrontendBootFrame(CallbackStateMachine *p1, BYTE p2);
-void Game_DrawBootCameraAndFPS(CallbackStateMachine *p1, BYTE p2);
-void Game_DrawCountryLoadingScreen(CallbackStateMachine *p1, BYTE p2);
-void Game_PlayCountryIntroAfterFrontendDelay(CallbackStateMachine *p1, BYTE p2);
+void Game_DrawBootTextureScreen(CallbackStateMachine *unused1, BYTE unused2);
+void Game_WaitForButtonOrSplashTimeout(CallbackStateMachine *pMachine, BYTE state);
+void Game_WaitForSplashTimeout(CallbackStateMachine *pMachine, BYTE state);
+void Game_RunFrontendBootFrame(CallbackStateMachine *unused1, BYTE unused2);
+void Game_DrawBootCameraAndFPS(CallbackStateMachine *unused1, BYTE unused2);
+void Game_DrawCountryLoadingScreen(CallbackStateMachine *unused1, BYTE unused2);
+void Game_PlayCountryIntroAfterFrontendDelay(CallbackStateMachine *pMachine, BYTE state);
 void Game_PlayCodemastersBootVideo(CallbackStateMachine *p1, BYTE state);
 void Game_PlayIntroBootVideo(CallbackStateMachine *p1, BYTE state);
 void Game_UpdateBootInputDelay(CallbackStateMachine *p1, BYTE state);
@@ -118,9 +120,9 @@ void OptionMenu_DrawBackgroundState(CallbackStateMachine *p1, BYTE state);
 void OptionMenu_LeaveAndCommitState(CallbackStateMachine *p1, BYTE state);
 void OptionMenu_LeaveWithoutCommitState(CallbackStateMachine *p1, BYTE state);
 void Game_FinishRaceAndAdvanceBootState(CallbackStateMachine *p1, BYTE p2);
-void Game_DrawLogoAndLoadingSprites(CallbackStateMachine *p1, BYTE p2);
+void Game_DrawLogoAndLoadingSprites(CallbackStateMachine *unused1, BYTE unused2);
 void OptionMenu_StartDelayedFade(CallbackStateMachine *param1, int unused);
-void Game_DrawMovieFrameAndCredits(CallbackStateMachine *p1, BYTE p2);
+void Game_DrawMovieFrameAndCredits(CallbackStateMachine *unused1, BYTE unused2);
 
 StateCallbackPair CGame::m_initializeGameGroupedFuncTable[10] = {
     {InitializeGame,
@@ -139,7 +141,7 @@ StateCallbackPair CGame::m_initializeGameGroupedFuncTable[10] = {
 // FUNCTION: CMR2 0x004a15a0
 BOOL Network_GetSessionStateFlag(void)
 {
-    return CGameInfo::m_unk0x005a0060;
+    return CGameInfo::m_sessionStateFlag;
 }
 
 // FUNCTION: CMR2 0x004a9a40
@@ -153,7 +155,7 @@ void CGame::UpdateActiveSoundSlots(void)
 {
     SoundSlot **ppSlot;
 
-    if (CSound::m_unk0x006e0eec != 0) {
+    if (CSound::m_soundSystemReady != 0) {
         ppSlot = CSound::m_soundSlots;
         do {
             if (*ppSlot != NULL)
@@ -168,11 +170,11 @@ BOOL CGame::DispatchFrontendResourceState(void)
 {
     BOOL result;
 
-    m_unk0x00523c5c = GetFrontendResourceMode();
-    if (m_unk0x00523c5c != m_unk0x00523c58)
-        m_unk0x00523c58 = m_unk0x00523c5c;
+    m_dispatchedResourceMode = GetFrontendResourceMode();
+    if (m_dispatchedResourceMode != m_lastDispatchedResourceMode)
+        m_lastDispatchedResourceMode = m_dispatchedResourceMode;
 
-    switch (m_unk0x00523c5c)
+    switch (m_dispatchedResourceMode)
     {
     case 3:
         return UpdateInRaceCallbackMachine();
@@ -261,21 +263,21 @@ void Game_CreateSplashScene(void)
 BYTE g_bootLoadingDone;
 // Format of the debug FPS counter ("FPS: %.2f").
 // GLOBAL: CMR2 0x00516e14
-char g_strFpsFormat0x00516e14[10] = "FPS: %.2f";
+char g_strFpsFormat[10] = "FPS: %.2f";
 // Colour table of the debug FPS text; only the entry 0 is read.
 // GLOBAL: CMR2 0x00523c64
 int g_fpsTextColours[5] = { -1, 120, 120, 120, 120 };
 
 void FrontendMenu_DrawActiveMenu(void);
 float Graphics_GetFrameRate(void);
-int Game_PrepareScene(SceneNode *pRoot, SceneNode *pCamera, void *pRect, int param);
+int Game_PrepareScene(SceneNode *pRoot, SceneNode *pCamera, void *pRect, int unused);
 int Game_DrawSceneViewport(struct SceneNode *pRoot, struct SceneNode *pCamera, void *pRect, int bit, BYTE flag);
 void Graphics_PresentFrameAndResetCounters(void);
 
 // Boot render state: places the splash-scene camera, clears the target and
 // prints the FPS counter while the graphics debug flag (bit 2) is set.
 // FUNCTION: CMR2 0x004d0a80
-void Game_DrawBootCameraAndFPS(CallbackStateMachine *p1, BYTE p2)
+void Game_DrawBootCameraAndFPS(CallbackStateMachine *unused1, BYTE unused2)
 {
     FixVector translation;
     FixAngles angles;
@@ -301,7 +303,7 @@ void Game_DrawBootCameraAndFPS(CallbackStateMachine *p1, BYTE p2)
     FrontendMenu_DrawActiveMenu();
     Game_PrepareScene(g_splashSceneRoot, g_splashCamera, rect, 0);
     if ((g_pGraphics->field913_0x3bc & 4) != 0) {
-        sprintf(CFrontend::m_stringDest, g_strFpsFormat0x00516e14, Graphics_GetFrameRate());
+        sprintf(CFrontend::m_stringDest, g_strFpsFormat, Graphics_GetFrameRate());
         Font_DrawText(0, CFrontend::m_stringDest, 0, 0, g_fpsTextColours, 9);
     }
     Game_DrawSceneViewport(g_splashSceneRoot, g_splashCamera, rect, 0, 1);
@@ -315,7 +317,7 @@ void Game_DrawBootCameraAndFPS(CallbackStateMachine *p1, BYTE p2)
 // loading sprites, prepares the splash scene and shows the FPS counter when the
 // debug flag of the graphics device is on.
 // FUNCTION: CMR2 0x004d1080
-void Game_DrawLogoAndLoadingSprites(CallbackStateMachine *p1, BYTE p2)
+void Game_DrawLogoAndLoadingSprites(CallbackStateMachine *unused1, BYTE unused2)
 {
     BYTE colour[4];
     SpriteRect dst;
@@ -345,7 +347,7 @@ void Game_DrawLogoAndLoadingSprites(CallbackStateMachine *p1, BYTE p2)
     CGraphics::ClearTarget();
     CGraphics::ClearZBuffer();
 
-    pTexture = CFrontend::m_unk0x00817fd0;
+    pTexture = CFrontend::m_pSplashLogoTexture;
     if (pTexture != NULL) {
         // the texture size is reused for the source, the destination and the centre
         src.x = pTexture->field_0x11c;
@@ -374,7 +376,7 @@ void Game_DrawLogoAndLoadingSprites(CallbackStateMachine *p1, BYTE p2)
     dst.y = (int)(g_pGraphics->resY * 260) / 480;
 
     for (i = 0; i < count; i++) {
-        pTexture = CFrontend::m_unk0x00817fd4[i];
+        pTexture = CFrontend::m_pCopyrightTextures[i];
         if (pTexture != NULL) {
             src.x = pTexture->field_0x11c;
             src.y = pTexture->field_0x11e;
@@ -393,7 +395,7 @@ void Game_DrawLogoAndLoadingSprites(CallbackStateMachine *p1, BYTE p2)
 
     Game_PrepareScene(g_splashSceneRoot, g_splashCamera, &screen, 0);
     if (g_pGraphics->field913_0x3bc & 4) {
-        sprintf(CFrontend::m_stringDest, g_strFpsFormat0x00516e14, Graphics_GetFrameRate());
+        sprintf(CFrontend::m_stringDest, g_strFpsFormat, Graphics_GetFrameRate());
         Font_DrawText(0, CFrontend::m_stringDest, 0, 0, (int *)colour, 9);
     }
     Game_DrawSceneViewport(g_splashSceneRoot, g_splashCamera, &screen, 0, 1);
@@ -408,7 +410,7 @@ unsigned char RallyDataCountryIndex(void);
 // Boot render state shown while the country data loads: draws the country name
 // with the current championship position, centred on the screen.
 // FUNCTION: CMR2 0x004d0ba0
-void Game_DrawCountryLoadingScreen(CallbackStateMachine *p1, BYTE p2)
+void Game_DrawCountryLoadingScreen(CallbackStateMachine *unused1, BYTE unused2)
 {
     FixVector translation;
     FixAngles angles;
@@ -474,25 +476,25 @@ void Game_NoOpInitializationCallback(void)
 // FUNCTION: CMR2 0x004057d0
 int CGame::GetFrontendResourceMode(void)
 {
-    return m_unk0x0052ea4c;
+    return m_frontendResourceMode;
 }
 
 // FUNCTION: CMR2 0x004057c0
 void CGame::SetStartupFlag(void)
 {
-    m_unk0x0052ea51 = 1;
+    m_startupFlag = 1;
 }
 
 // FUNCTION: CMR2 0x004057e0
-void CGame::SetFrontendResourceMode(int param1)
+void CGame::SetFrontendResourceMode(int mode)
 {
-    m_unk0x0052ea4c = param1;
+    m_frontendResourceMode = mode;
 }
 
 // --- Boot pieces called by CGame::InitializeGame that are not decompiled
 // yet. They are empty STUBs so the calls are in place; they do nothing yet.
 BYTE Game_GetOptionStateByte(void);
-void Game_SetOptionStateByte(BYTE param1);
+void Game_SetOptionStateByte(BYTE state);
 void RallyData_ClearDriverGroupRecords(void);
 void RallyData_ClearPlayerCarSetups(void);
 void GameInfo_ResetSessionTimestamp(void);
@@ -505,15 +507,15 @@ extern unsigned int g_frontendElapsedMs;
 void RallyData_ResetSelection(void);
 BOOL Network_GetSessionStateFlag(void);
 void Session_SetOpen(char open);
-void Game_SetConfigurationStateByte(BYTE param1);
+void Game_SetConfigurationStateByte(BYTE state);
 bool SavedGames_ReleaseRecords(void);
 
 // Globals the return-to-frontend path of InitializeGame resets.
 // GLOBAL: CMR2 0x00819744
-int g_unk0x00819744;
+int g_assignedProfileCount;
 
 // GLOBAL: CMR2 0x00818ce4
-BYTE g_unk0x00818ce4;
+BYTE g_localPlayerIsHost;
 
 // Signatures follow the original's `ret N` (stdcall: N/4 arguments).
 void FrontendMenu_BuildPagesAndSelectInitial(BYTE param1, BYTE param2);
@@ -540,7 +542,7 @@ char g_strMusicSelect1Adp[16] = "%s\\select1.adp";
 
 void FrontendMenu_UpdateAndSwitchActive(void);
 
-int Game_PrepareScene(SceneNode *pRoot, SceneNode *pCamera, void *pRect, int param);
+int Game_PrepareScene(SceneNode *pRoot, SceneNode *pCamera, void *pRect, int unused);
 float Graphics_GetFrameRate(void);
 int Game_DrawSceneViewport(struct SceneNode *pRoot, struct SceneNode *pCamera, void *pRect, int bit, BYTE flag);
 void Graphics_PresentFrameAndResetCounters(void);
@@ -551,7 +553,7 @@ void Graphics_PresentFrameAndResetCounters(void);
 // frontend texture as a sprite centred over the screen and, when the debug
 // flag is on, draws the frame rate.
 // FUNCTION: CMR2 0x004d0ea0
-void Game_DrawBootTextureScreen(CallbackStateMachine *p1, BYTE p2)
+void Game_DrawBootTextureScreen(CallbackStateMachine *unused1, BYTE unused2)
 {
     SpriteRect screenRect;
     BYTE colour[4];
@@ -576,24 +578,24 @@ void Game_DrawBootTextureScreen(CallbackStateMachine *p1, BYTE p2)
     CGraphics::ClearTarget();
     CGraphics::ClearZBuffer();
 
-    if (CFrontend::m_unk0x00817fd0 != NULL) {
-        src.x = CFrontend::m_unk0x00817fd0->field_0x11c;
-        src.y = CFrontend::m_unk0x00817fd0->field_0x11e;
-        src.w = CFrontend::m_unk0x00817fd0->width;
-        src.h = CFrontend::m_unk0x00817fd0->height;
+    if (CFrontend::m_pSplashLogoTexture != NULL) {
+        src.x = CFrontend::m_pSplashLogoTexture->field_0x11c;
+        src.y = CFrontend::m_pSplashLogoTexture->field_0x11e;
+        src.w = CFrontend::m_pSplashLogoTexture->width;
+        src.h = CFrontend::m_pSplashLogoTexture->height;
         dst.x = (int)(g_pGraphics->resX * 43) / 640;
         dst.y = (int)(g_pGraphics->resY * 202) / 480;
         dst.w = src.w;
         dst.h = src.h;
         centre[0] = src.w / 2;
         centre[1] = src.h / 2;
-        Sprite_Queue(&src, &dst, CFrontend::m_unk0x00817fd0, 1, 0, centre, NULL, colour, 8);
+        Sprite_Queue(&src, &dst, CFrontend::m_pSplashLogoTexture, 1, 0, centre, NULL, colour, 8);
     }
 
     Game_PrepareScene(g_splashSceneRoot, g_splashCamera, &screenRect, 0);
 
     if ((g_pGraphics->field913_0x3bc & 4) != 0) {
-        sprintf(CFrontend::m_stringDest, g_strFpsFormat0x00516e14, Graphics_GetFrameRate());
+        sprintf(CFrontend::m_stringDest, g_strFpsFormat, Graphics_GetFrameRate());
         Font_DrawText(0, CFrontend::m_stringDest, 0, 0, (int *)colour, 9);
     }
 
@@ -605,7 +607,7 @@ void Game_DrawBootTextureScreen(CallbackStateMachine *p1, BYTE p2)
 
 // Waits for the pad button (or 5 s), then restarts the music and asks for state 0.
 // FUNCTION: CMR2 0x004d1a90
-void Game_WaitForButtonOrSplashTimeout(CallbackStateMachine *p1, BYTE p2)
+void Game_WaitForButtonOrSplashTimeout(CallbackStateMachine *pMachine, BYTE state)
 {
     char path[MAX_PATH];
     DeviceInfo *pDevice;
@@ -621,13 +623,13 @@ void Game_WaitForButtonOrSplashTimeout(CallbackStateMachine *p1, BYTE p2)
         CSound::OpenStreamingMusicFile(path);
         CSound::SetMusicStreamVolume(CGameInfo::GetMasterSoundVolume());
         Sound_StartLoopingMusicStream(1);
-        CGame::PromoteCallbackEntryByRule(p1, p2, 0, 2);
+        CGame::PromoteCallbackEntryByRule(pMachine, state, 0, 2);
     }
 }
 
 // Waits ~5 s, then asks for state 0.
 // FUNCTION: CMR2 0x004d1b40
-void Game_WaitForSplashTimeout(CallbackStateMachine *p1, BYTE p2)
+void Game_WaitForSplashTimeout(CallbackStateMachine *pMachine, BYTE state)
 {
     g_frontendTimestamp = Sys_GetTicks();
     CInput::UpdateAllAvailableDevices();
@@ -635,13 +637,13 @@ void Game_WaitForSplashTimeout(CallbackStateMachine *p1, BYTE p2)
     Input_MergeAssignedJoystickButtons(0, CInput::GetAvailableDeviceRecord(0));
     if ((unsigned int)(g_frontendTimestamp - GameInfo_GetSessionTimestamp()) > 0x1388) {
         GameInfo_ResetSessionTimestamp();
-        CGame::PromoteCallbackEntryByRule(p1, p2, 0, 2);
+        CGame::PromoteCallbackEntryByRule(pMachine, state, 0, 2);
     }
 }
 
 // Stores the frame time and runs the frontend.
 // FUNCTION: CMR2 0x004d1c90
-void Game_RunFrontendBootFrame(CallbackStateMachine *p1, BYTE p2)
+void Game_RunFrontendBootFrame(CallbackStateMachine *unused1, BYTE unused2)
 {
     g_frontendTimestamp = Sys_GetTicks();
     g_frontendElapsedMs = g_frontendTimestamp - GameInfo_GetSessionTimestamp();
@@ -726,7 +728,7 @@ char g_str0x00523dc0[14] = "%s\\%s\\%s.bik";
 // Boot state 7: shows the frontend for four seconds and then plays the
 // country intro video before asking for state 0.
 // FUNCTION: CMR2 0x004d1cc0
-void Game_PlayCountryIntroAfterFrontendDelay(CallbackStateMachine *p1, BYTE p2)
+void Game_PlayCountryIntroAfterFrontendDelay(CallbackStateMachine *pMachine, BYTE state)
 {
     char *codes[8] = {
         g_str0x00519280, g_str0x0051927c, g_str0x00519278, g_str0x00519274,
@@ -758,7 +760,7 @@ void Game_PlayCountryIntroAfterFrontendDelay(CallbackStateMachine *p1, BYTE p2)
         if ((pDevice->pressed & 0x10) == 0 && !queuedVideo)
             return;
     }
-    CGame::PromoteCallbackEntryByRule(p1, p2, 0, 2);
+    CGame::PromoteCallbackEntryByRule(pMachine, state, 0, 2);
 }
 
 // Boot pieces called by the exit path of the game state that live in other
@@ -859,7 +861,7 @@ void Game_FinishRaceAndAdvanceBootState(CallbackStateMachine *p1, BYTE unused)
 float Graphics_GetFrameRate(void);
 int Game_DrawSceneViewport(struct SceneNode *pRoot, struct SceneNode *pCamera, void *pRect, int bit, BYTE flag);
 void Graphics_PresentFrameAndResetCounters(void);
-int Game_PrepareScene(SceneNode *pRoot, SceneNode *pCamera, void *pRect, int param);
+int Game_PrepareScene(SceneNode *pRoot, SceneNode *pCamera, void *pRect, int unused);
 
 // Needed by every boot-screen render of this file (0x4d0a80 / 0x4d0ea0 /
 // 0x4d1080 / 0x4d1370); the duplicated definition is deduplicated on integration.
@@ -874,7 +876,7 @@ char g_strBinkCreditPl0x00523d1c[73] = "Wykorzystuje Bink Video. Copyright (C) 1
 // Renders the boot screens: clears the target white, draws the frontend movie
 // frame centred, then the FPS counter and the Bink Video credit line.
 // FUNCTION: CMR2 0x004d1370
-void Game_DrawMovieFrameAndCredits(CallbackStateMachine *p1, BYTE p2)
+void Game_DrawMovieFrameAndCredits(CallbackStateMachine *unused1, BYTE unused2)
 {
     SpriteRect dst;
     SpriteRect viewport;
@@ -892,14 +894,14 @@ void Game_DrawMovieFrameAndCredits(CallbackStateMachine *p1, BYTE p2)
     CGraphics::SetProjection(0x25645, 0x4326e, 0xfa0000, 0x10000);
     CGraphics::ClearTarget();
     CGraphics::ClearZBuffer();
-    if (CFrontend::m_unk0x00817ebc != NULL) {
+    if (CFrontend::m_pBinkLogoTexture != NULL) {
         short w;
         short h;
-        src.x = CFrontend::m_unk0x00817ebc->field_0x11c;
-        src.y = CFrontend::m_unk0x00817ebc->field_0x11e;
-        w = CFrontend::m_unk0x00817ebc->width;
+        src.x = CFrontend::m_pBinkLogoTexture->field_0x11c;
+        src.y = CFrontend::m_pBinkLogoTexture->field_0x11e;
+        w = CFrontend::m_pBinkLogoTexture->width;
         src.w = w;
-        h = CFrontend::m_unk0x00817ebc->height;
+        h = CFrontend::m_pBinkLogoTexture->height;
         src.h = h;
         dst.x = (short)((int)(g_pGraphics->resX * 0x140) / 0x280);
         dst.y = (short)((int)(g_pGraphics->resY * 0xf0) / 0x1e0);
@@ -909,11 +911,11 @@ void Game_DrawMovieFrameAndCredits(CallbackStateMachine *p1, BYTE p2)
         dst.y -= h / 2;
         centre[0] = w / 2;
         centre[1] = h / 2;
-        Sprite_Queue(&src, &dst, CFrontend::m_unk0x00817ebc, 1, 0, centre, NULL, white, 8);
+        Sprite_Queue(&src, &dst, CFrontend::m_pBinkLogoTexture, 1, 0, centre, NULL, white, 8);
     }
     Game_PrepareScene(g_splashSceneRoot, g_splashCamera, &viewport, 0);
     if ((g_pGraphics->field913_0x3bc & 4) != 0) {
-        sprintf(CFrontend::m_stringDest, g_strFpsFormat0x00516e14, Graphics_GetFrameRate());
+        sprintf(CFrontend::m_stringDest, g_strFpsFormat, Graphics_GetFrameRate());
         Font_DrawText(0, CFrontend::m_stringDest, 0, 0, (int *)white, 9);
     }
     if (CGameInfo::GetGameRegion() == 3)
@@ -932,10 +934,13 @@ void Game_DrawMovieFrameAndCredits(CallbackStateMachine *p1, BYTE p2)
 char g_strCmBik[] = "%s\\cm.bik";
 // GLOBAL: CMR2 0x00523db0
 char g_strIntroBik[] = "%s\\Intro.bik";
+// Boot input delay of Game_UpdateBootInputDelay: -1 before the first frame,
+// 0..2 steps of 500 ms once it runs; the state advances after the third.
 // GLOBAL: CMR2 0x00523d6c
-int g_unk0x00523d6c = -1;
+int g_bootInputDelayStep = -1;
+// CMain::GetFrameDelta() at the start of the current boot input delay step.
 // GLOBAL: CMR2 0x00817ff0
-unsigned int g_unk0x00817ff0;
+unsigned int g_bootInputDelayStamp;
 
 // FUNCTION: CMR2 0x004d1ba0
 void Game_PlayCodemastersBootVideo(CallbackStateMachine *p1, BYTE state)
@@ -970,14 +975,14 @@ void Game_UpdateBootInputDelay(CallbackStateMachine *p1, BYTE state)
     CInput::UpdateAllAvailableDevices();
     Input_TranslatePedalsToMenuKeys();
     CInput::GetAvailableDeviceRecord(0);
-    if (g_unk0x00523d6c == -1) {
-        g_unk0x00817ff0 = CMain::GetFrameDelta();
-        g_unk0x00523d6c = 0;
+    if (g_bootInputDelayStep == -1) {
+        g_bootInputDelayStamp = CMain::GetFrameDelta();
+        g_bootInputDelayStep = 0;
     }
-    if (500 < (unsigned int)(CMain::GetFrameDelta() - g_unk0x00817ff0)) {
-        if (g_unk0x00523d6c < 2) {
-            g_unk0x00817ff0 = CMain::GetFrameDelta();
-            g_unk0x00523d6c = g_unk0x00523d6c + 1;
+    if (500 < (unsigned int)(CMain::GetFrameDelta() - g_bootInputDelayStamp)) {
+        if (g_bootInputDelayStep < 2) {
+            g_bootInputDelayStamp = CMain::GetFrameDelta();
+            g_bootInputDelayStep = g_bootInputDelayStep + 1;
             return;
         }
         CGame::PromoteCallbackEntryByRule(p1, state, 0, 2);
@@ -985,7 +990,7 @@ void Game_UpdateBootInputDelay(CallbackStateMachine *p1, BYTE state)
 }
 
 // FUNCTION: CMR2 0x004d15e0
-void CGame::InitializeGame(CallbackStateMachine *p1, BYTE p2)
+void CGame::InitializeGame(CallbackStateMachine *pMachine, BYTE state)
 {
     time_t srandSeed;
     char *skuValue, *skuRegion;
@@ -1029,7 +1034,7 @@ void CGame::InitializeGame(CallbackStateMachine *p1, BYTE p2)
     CGameInfo::InitRegionLanguageCount();
     m_unk0x00523d68 = 1;
     m_unk0x008180f9 = 0;
-    m_unk0x008180fc = GetConfigurationStateByte();
+    m_bootConfigurationStateByte = GetConfigurationStateByte();
     if (GetConfigurationStateByte() != 0)
     {
         // First boot: load the configuration, bring up DirectX, sound and the frontend.
@@ -1080,7 +1085,7 @@ void CGame::InitializeGame(CallbackStateMachine *p1, BYTE p2)
         Game_SetConfigurationStateByte(0);
         RallyData_ClearDriverGroupRecords();
         RallyData_ClearPlayerCarSetups();
-        CGame::PromoteCallbackEntryByRule(p1, p2, 1, 2);
+        CGame::PromoteCallbackEntryByRule(pMachine, state, 1, 2);
         GameInfo_ResetSessionTimestamp();
         FrontendMap_FindStageFiles();
         return;
@@ -1088,7 +1093,7 @@ void CGame::InitializeGame(CallbackStateMachine *p1, BYTE p2)
 
     // Back from a race: save state, reload the frontend and restart its music.
     if (CGameInfo::GetConfiguredGameMode() == 4)
-        g_unk0x00819744 = 0;
+        g_assignedProfileCount = 0;
     SetSecondaryOptionStateByte(0);
     if (ConsumeOptionRefreshRequest())
         CGameInfo::SetGameModeOptionBit19(0);
@@ -1099,7 +1104,7 @@ void CGame::InitializeGame(CallbackStateMachine *p1, BYTE p2)
             SetSecondaryOptionStateByte(1);
         if (Network_GetSessionStateFlag())
             Session_SetOpen(1);
-        g_unk0x00818ce4 = 0;
+        g_localPlayerIsHost = 0;
         FrontendNetwork_SendPlayerDescription();
     }
     if (CGameInfo::GetGameInfoSessionFlag())
@@ -1142,9 +1147,9 @@ void CGame::InitializeGame(CallbackStateMachine *p1, BYTE p2)
     GameInfo_ResetSessionTimestamp();
     if (Game_GetOptionStateByte() == 1) {
         Game_SetOptionStateByte(0);
-        CGame::PromoteCallbackEntryByRule(p1, p2, 6, 2);
+        CGame::PromoteCallbackEntryByRule(pMachine, state, 6, 2);
     } else {
-        CGame::PromoteCallbackEntryByRule(p1, p2, 0, 2);
+        CGame::PromoteCallbackEntryByRule(pMachine, state, 0, 2);
     }
     FrontendMap_FindStageFiles();
     return;
@@ -1154,7 +1159,7 @@ exit:
 }
 
 // FUNCTION: CMR2 0x0049c2c0
-void CGame::RunStateUpdateCallbacks(CallbackStateMachine *param1)
+void CGame::RunStateUpdateCallbacks(CallbackStateMachine *pMachine)
 {
     StateUpdateCallback func;
     BYTE counter;
@@ -1162,22 +1167,22 @@ void CGame::RunStateUpdateCallbacks(CallbackStateMachine *param1)
 
     counter = 0;
     stateIndex = 0;
-    if (param1->count > 0)
+    if (pMachine->count > 0)
     {
         do
         {
-            func = param1->callbacks[param1->records[stateIndex].packedState & 0xFF].update;
+            func = pMachine->callbacks[pMachine->records[stateIndex].packedState & 0xFF].update;
             if (func != NULL)
-                (func)(param1, stateIndex);
+                (func)(pMachine, stateIndex);
 
             counter++;
             stateIndex = counter;
-        } while (counter < param1->count);
+        } while (counter < pMachine->count);
     }
 }
 
 // FUNCTION: CMR2 0x0049c310
-void CGame::RunStateRenderCallbacks(CallbackStateMachine *param1)
+void CGame::RunStateRenderCallbacks(CallbackStateMachine *pMachine)
 {
     StateRenderCallback func;
     BYTE counter;
@@ -1188,17 +1193,17 @@ void CGame::RunStateRenderCallbacks(CallbackStateMachine *param1)
 
         counter = 0;
         stateIndex = 0;
-        if (param1->count > 0)
+        if (pMachine->count > 0)
         {
             do
             {
-                func = param1->callbacks[param1->records[stateIndex].packedState & 0xFF].render;
+                func = pMachine->callbacks[pMachine->records[stateIndex].packedState & 0xFF].render;
                 if (func != NULL)
-                    (func)(param1, stateIndex);
+                    (func)(pMachine, stateIndex);
 
                 counter++;
                 stateIndex = counter;
-            } while (counter < param1->count);
+            } while (counter < pMachine->count);
         }
     }
     else
@@ -1206,12 +1211,12 @@ void CGame::RunStateRenderCallbacks(CallbackStateMachine *param1)
 }
 
 // FUNCTION: CMR2 0x0049c370
-void CGame::AdvanceCallbackStateTimers(CallbackStateMachine *param1)
+void CGame::AdvanceCallbackStateTimers(CallbackStateMachine *pMachine)
 {
     unsigned int tVar1;
 
     m_callbackIndex.index = 0;
-    if (param1->count > 0)
+    if (pMachine->count > 0)
     {
         do
         {
@@ -1219,7 +1224,7 @@ void CGame::AdvanceCallbackStateTimers(CallbackStateMachine *param1)
             // which is the BYTE index only on little-endian; on 68k it is the
             // high byte, so every pass advanced record 0 and never record 1
             // (the second player's slot of a split-screen race never started).
-            m_currentCallbackRecord = &param1->records[m_callbackIndex.index];
+            m_currentCallbackRecord = &pMachine->records[m_callbackIndex.index];
             tVar1 = m_currentCallbackRecord->packedState;
             if (tVar1 & 0x3000000)
             {
@@ -1232,27 +1237,27 @@ void CGame::AdvanceCallbackStateTimers(CallbackStateMachine *param1)
                 m_currentCallbackRecord->elapsedTicks = m_currentCallbackRecord->elapsedTicks + 1;
 
             m_callbackIndex.index++;
-        } while (m_callbackIndex.index < param1->count);
+        } while (m_callbackIndex.index < pMachine->count);
     }
 }
 
 // FUNCTION: CMR2 0x0049c150
-void CGame::InitializeCallbackStateRecord(CallbackStateRecord *param1, int param2, int param3)
+void CGame::InitializeCallbackStateRecord(CallbackStateRecord *pRecord, int state, int value)
 {
-    param1->elapsedTicks = 0;
-    param1->bits.state = (BYTE)param2;
-    param1->bits.value = (BYTE)param3;
-    param1->bits.rule = 0;
-    param1->bits.level = 0;
+    pRecord->elapsedTicks = 0;
+    pRecord->bits.state = (BYTE)state;
+    pRecord->bits.value = (BYTE)value;
+    pRecord->bits.rule = 0;
+    pRecord->bits.level = 0;
 }
 
 // FUNCTION: CMR2 0x0049c190
-void CGame::InitializeCallbackStateMachine(CallbackStateMachine *p1, BYTE count, CallbackStateRecord *records, StateCallbackPair *callbacks, unsigned int *rules)
+void CGame::InitializeCallbackStateMachine(CallbackStateMachine *pMachine, BYTE count, CallbackStateRecord *records, StateCallbackPair *callbacks, unsigned int *rules)
 {
-    p1->count = count;
-    p1->records = records;
-    p1->callbacks = callbacks;
-    p1->rules = rules;
+    pMachine->count = count;
+    pMachine->records = records;
+    pMachine->callbacks = callbacks;
+    pMachine->rules = rules;
 }
 
 // Promotes entry index of the table to the given level when a rule of
@@ -1342,10 +1347,10 @@ BOOL CGame::UpdateSecondaryCallbackMachine()
 // InitializeCallbackStateMachine; its slots live at 0x537de0.
 extern RaceCallbackStorage g_raceCallbackStorage;
 extern BYTE g_raceEndLatch;
-extern BYTE g_unk0x00537ef5;
+extern BYTE g_raceEndEventFlagged;
 extern int g_raceEndPending;
 extern int g_raceEndState;
-extern int g_unk0x00537df0;
+extern int g_raceResultLevel;
 
 void InRaceMenu_UpdateStateMachineFrame(CallbackStateMachine *param1);
 void InRaceMenu_AdvanceScreenEntries(CallbackStateMachine *param1);
@@ -1366,7 +1371,7 @@ void GameInfo_EnterStageGroup(CallbackStateMachine *param1, int param2);
 void GameInfo_LeaveStageGroup(CallbackStateMachine *param1, int param2);
 void InRaceMenu_AdvanceCascade(CallbackStateMachine *param1, int param2);
 void RallyData_GrowEntryAndInvokeAction(CallbackStateMachine *param1, unsigned int param2);
-void Knockout_UpdateRaceStateAndFades(CallbackStateMachine *param_1, unsigned int param_2);
+void Knockout_UpdateRaceStateAndFades(CallbackStateMachine *pMachine, unsigned int stateIndex);
 void StageObject_ClearAndDrawSplitPositions(int unused1, int unused2);
 void Race_UpdateDriverPreRaceScene(CallbackStateMachine *param1, unsigned int param2);
 void Race_UpdateDriverCountdown(CallbackStateMachine *param1, unsigned int param2);
@@ -1446,7 +1451,7 @@ BOOL CGame::UpdateInRaceCallbackMachine(void)
     BYTE i;
     char c;
 
-    if (g_raceEndLatch != 0 && g_unk0x00537ef5 == 0 && g_raceEndPending == 0) {
+    if (g_raceEndLatch != 0 && g_raceEndEventFlagged == 0 && g_raceEndPending == 0) {
         if (CGameInfo::IsInRaceMenuOpen() != 0) {
             InRaceMenu_UpdateStateMachineFrame(&g_raceCallbackStorage.machine);
             InRaceMenu_AdvanceScreenEntries(&g_raceCallbackStorage.machine);
@@ -1454,8 +1459,8 @@ BOOL CGame::UpdateInRaceCallbackMachine(void)
             return FALSE;
         }
         {
-            extern BYTE g_unk0x0053810d;
-            if (g_unk0x0053810d != 0) {
+            extern BYTE g_raceQuitRequest;
+            if (g_raceQuitRequest != 0) {
                 // PORT: AMIGA: force the exit state; the pause-menu exit is not reached before state 11.
                 for (i = 0; i < g_raceCallbackStorage.machine.count; i++) {
                     g_raceCallbackStorage.machine.records[i].bits.state = 11;
@@ -1522,7 +1527,7 @@ state1:
     state = 1;
 done:
     RallyData_SetSelectionBits14To15(state);
-    g_unk0x00537df0 = level;
+    g_raceResultLevel = level;
     if (state > 0) {
         pSlot = g_raceCallbackStorage.records;
         i = state;
@@ -1544,7 +1549,7 @@ done:
         Dash_Reset();
     }
     g_raceEndLatch = 1;
-    g_unk0x00537ef5 = 0;
+    g_raceEndEventFlagged = 0;
     g_raceEndPending = 0;
     return FALSE;
 }
@@ -1560,11 +1565,11 @@ void FixMatrix_ProjectWorldPointToView(int *pOut, FixVector *pPoint, SceneNode *
 // Projects a 16.16 point through the option menu's background camera and scales
 // the result by 2/3.
 // FUNCTION: CMR2 0x00501690
-void Game_ProjectMenuBackgroundPoint(int *param1, FixVector *param2)
+void Game_ProjectMenuBackgroundPoint(int *pOut, FixVector *pPoint)
 {
-    FixMatrix_ProjectWorldPointToView(param1, param2, g_optionMenuCamera);
-    param1[0] = FixMul(param1[0], FixDiv(0x20000, 0x30000));
-    param1[1] = FixMul(param1[1], FixDiv(0x20000, 0x30000));
+    FixMatrix_ProjectWorldPointToView(pOut, pPoint, g_optionMenuCamera);
+    pOut[0] = FixMul(pOut[0], FixDiv(0x20000, 0x30000));
+    pOut[1] = FixMul(pOut[1], FixDiv(0x20000, 0x30000));
 }
 
 // Saves the game configuration (Configuration\GameInfo.rcf), keeping the
@@ -1648,101 +1653,103 @@ void Game_SaveBeforeQuit(void)
 }
 
 // FUNCTION: CMR2 0x004ea880
-BYTE CGame::GetConfigurationStateByte(void) { return m_unk0x00516120; }
+BYTE CGame::GetConfigurationStateByte(void) { return m_configurationStateByte; }
 
 // FUNCTION: CMR2 0x004ea890
-void Game_SetConfigurationStateByte(BYTE param1)
+void Game_SetConfigurationStateByte(BYTE state)
 {
-    CGame::m_unk0x00516120 = param1;
+    CGame::m_configurationStateByte = state;
 }
 
 // FUNCTION: CMR2 0x004083e0
-void CGame::SetProfileSelectionState(BYTE param1)
+void CGame::SetProfileSelectionState(BYTE state)
 {
-    m_unk0x00531768 = param1;
+    m_profileSelectionState = state;
 }
 
+// Byte read by Game_GetOptionStateByte and written by Game_SetOptionStateByte
+// (the option screens keep their state there).
 // GLOBAL: CMR2 0x0052ea50
-BYTE g_unk0x0052ea50;
+BYTE g_optionStateByte;
 
 // FUNCTION: CMR2 0x004067b0
 BYTE Game_GetOptionStateByte(void)
 {
-    return g_unk0x0052ea50;
+    return g_optionStateByte;
 }
 
 // FUNCTION: CMR2 0x004067c0
-void Game_SetOptionStateByte(BYTE param1)
+void Game_SetOptionStateByte(BYTE state)
 {
-    g_unk0x0052ea50 = param1;
+    g_optionStateByte = state;
 }
 
 // FUNCTION: CMR2 0x004067d0
 void Game_RequestOptionRefresh(void)
 {
-    CGame::m_unk0x0052ea58 = 1;
+    CGame::m_optionRefreshRequested = 1;
 }
 
 // FUNCTION: CMR2 0x00406800
 BYTE Game_GetSecondaryOptionStateByte(void)
 {
-    return CGame::m_unk0x0052ea59;
+    return CGame::m_secondaryOptionStateByte;
 }
 
 // FUNCTION: CMR2 0x00406810
-void CGame::SetSecondaryOptionStateByte(BYTE param1)
+void CGame::SetSecondaryOptionStateByte(BYTE state)
 
 {
-    m_unk0x0052ea59 = param1;
+    m_secondaryOptionStateByte = state;
     return;
 }
 
 // FUNCTION: CMR2 0x004067e0
 bool CGame::ConsumeOptionRefreshRequest(void)
 {
-    if (m_unk0x0052ea58 != 0)
+    if (m_optionRefreshRequested != 0)
     {
-        m_unk0x0052ea58 = 0;
+        m_optionRefreshRequested = 0;
         return true;
     }
     return false;
 }
 
 // FUNCTION: CMR2 0x0049c0a0
-int CGame::RegisterCallback(void *param1, void *param2) {
-    int iVar2;
-    void **piVar3;
+int CGame::RegisterCallback(void *callback, void *unused) {
+    int index;
+    void **ppCallback;
 
-    if (param1 == NULL)
+    if (callback == NULL)
         return -1;
 
-    iVar2 = 0;
-    if (m_unk0x00593ba0 > 0) {
-        piVar3 = m_callbacks;
+    index = 0;
+    if (m_callbackCount > 0) {
+        ppCallback = m_callbacks;
         while (1) {
-            if (param1 == *piVar3)
-                return iVar2;
+            if (callback == *ppCallback)
+                return index;
     
-            iVar2++;
-            piVar3++;
+            index++;
+            ppCallback++;
             
-            if (iVar2 >= m_unk0x00593ba0) break;
+            if (index >= m_callbackCount) break;
         }
     }
 
-    if (m_unk0x00593ba0 >= 0x40)
+    if (m_callbackCount >= 0x40)
         return -1;
 
-    m_callbacks[m_unk0x00593ba0] = param1;
-    return m_unk0x00593ba0++;
+    m_callbacks[m_callbackCount] = callback;
+    return m_callbackCount++;
 }
 
 // FUNCTION: CMR2 0x004a17b0
 void CGame::FreeNetworkReceiveBuffer(void) {
-    m_unk0x005a1fbc = FALSE;
-    if (m_unk0x005a1fb8 != NULL) {
-        CFileBuffer::FreeGenericFileBuffer(m_unk0x005a1fb8);
-        m_unk0x005a1fb8 = NULL;
+    m_networkReceiveBufferSize = FALSE;
+    if (m_networkReceiveBuffer != NULL) {
+        CFileBuffer::FreeGenericFileBuffer(m_networkReceiveBuffer);
+        m_networkReceiveBuffer = NULL;
     }    
 }
 
@@ -1755,9 +1762,9 @@ void CGame::ReleaseNetworkReceiveBuffer(void) {
 
 // match 56%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x004a17f0
-void CGame::ResetSessionPlayerTable(bool param1) {
-    if (param1)
-        m_unk0x005a1fc0 = false;
+void CGame::ResetSessionPlayerTable(bool clearLocalPlayer) {
+    if (clearLocalPlayer)
+        m_localNetworkPlayerCreated = false;
 
     // The original walks a pointer to longName and stops when it passes
     // 0x5a1e34, which clears exactly the 7 entries (0x5a1820..0x5a1dd0).
@@ -1779,7 +1786,7 @@ void CGame::ResetSessionPlayerTable(bool param1) {
 
 // FUNCTION: CMR2 0x004a1a90
 BOOL CGame::DestroyLocalNetworkPlayer(void) {
-    if (m_unk0x005a1fc0 && GetDirectPlay() != NULL)
+    if (m_localNetworkPlayerCreated && GetDirectPlay() != NULL)
         return Net_DestroyPlayer(m_localPlayerId) == NET_OK;
     return FALSE;
 }
@@ -1850,11 +1857,11 @@ bool CGame::InitializeNetworkSubsystem(void) {
 }
 
 // FUNCTION: CMR2 0x004d0a50
-bool CGame::LoadAndInitializeSplashScreens(bool param1) {
+bool CGame::LoadAndInitializeSplashScreens(bool loadFrontendTextures) {
     BOOL didLoadSplashScreens;
-    BOOL bVar2;
+    BOOL unusedSplashResult;
 
-    didLoadSplashScreens = CFrontend::LoadSplashScreens(param1);
+    didLoadSplashScreens = CFrontend::LoadSplashScreens(loadFrontendTextures);
     if (didLoadSplashScreens != FALSE) {
         Font_SetBlendMode(TRUE);
         LoadFrontendCommonAndCountryTextures();
@@ -1912,15 +1919,15 @@ BOOL CGame::IsActive(void)
 }
 
 // FUNCTION: CMR2 0x004a9b10
-void CGame::SetGameInputFocusState(int param1)
+void CGame::SetGameInputFocusState(int state)
 {
-    m_unk0x00663dc4 = param1;
+    m_gameInputFocusState = state;
 }
 
 // FUNCTION: CMR2 0x004a9b20
 int CGame::GetGameInputFocusState(void)
 {
-    return m_unk0x00663dc4;
+    return m_gameInputFocusState;
 }
 
 // FUNCTION: CMR2 0x004aaaf0
@@ -2009,13 +2016,13 @@ void Race_SetFlag37F94(void);
 
 // Item callbacks of the menu built by 0x475f00.
 // FUNCTION: CMR2 0x0049c070
-void Game_NoOpInRaceMenuItemEvent(Menu *pMenu, int param)
+void Game_NoOpInRaceMenuItemEvent(Menu *pMenu, int unused)
 {
     Race_SetFlag38108();
 }
 
 // FUNCTION: CMR2 0x0049c080
-void Game_SetRaceExitFlags(Menu *pMenu, int param)
+void Game_SetRaceExitFlags(Menu *pMenu, int unused)
 {
     Race_SetFlag38108();
     Race_SetFlag37F94();
@@ -2099,15 +2106,15 @@ void Game_DrawInRaceActionMenu(Menu *pMenu)
 // FUNCTION: CMR2 0x0049c090
 int CGame::GetCallbackCount(void)
 {
-    return m_unk0x00593ba0;
+    return m_callbackCount;
 }
 
 // FUNCTION: CMR2 0x0049c0f0
 void CGame::UnwindCallbacks(int count)
 {
-    while (m_unk0x00593ba0-- > count)
-        ((void (*)(void))m_callbacks[m_unk0x00593ba0])();
-    m_unk0x00593ba0 = count;
+    while (m_callbackCount-- > count)
+        ((void (*)(void))m_callbacks[m_callbackCount])();
+    m_callbackCount = count;
 }
 
 // FUNCTION: CMR2 0x0049c140
@@ -2119,25 +2126,25 @@ void CGame::SkipNextCallbackRenderPass(void)
 // FUNCTION: CMR2 0x0049c400
 int CGame::GetDrawnMeshTriangleCount(void)
 {
-    return m_unk0x0059ce18;
+    return CGame::m_drawnMeshTriangleCount;
 }
 
 // FUNCTION: CMR2 0x0049c410
 int CGame::GetDrawnOverlayTriangleCount(void)
 {
-    return m_unk0x0059ce20;
+    return CGame::m_drawnOverlayTriangleCount;
 }
 
 // FUNCTION: CMR2 0x0049c420
-void CGame::SetObjectRenderMode(int param1)
+void CGame::SetObjectRenderMode(int mode)
 {
-    m_unk0x0059ce14 = param1;
+    m_objectRenderMode = mode;
 }
 
 // FUNCTION: CMR2 0x0049c430
 int CGame::GetObjectRenderMode(void)
 {
-    return m_unk0x0059ce14;
+    return m_objectRenderMode;
 }
 
 // Sets field 0x2c of the mesh triangles whose flags match the group mask
@@ -2174,7 +2181,7 @@ void Game_SetTriangleField30ByGroup(Mesh *pMesh, int mask, int value)
     }
 }
 
-extern unsigned short g_unk0x0059be74[];
+extern unsigned short g_meshDrawIndices[];
 
 // Draws the triangles of a mesh in runs that share a texture, using the mesh
 // slot already reserved in the shared vertex buffer, and clamps texture
@@ -2194,16 +2201,16 @@ void Game_DrawMeshTextureRuns(Mesh *pMesh)
         texture = pTri->textures[pTri->field_0x2c];
         if (prev != texture) {
             if (count > 0) {
-                Gfx_DrawIndexedPrimitiveVB(GFX_TRIANGLELIST, CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex], pMesh->vertexOffset, pMesh->field_0x10, g_unk0x0059be74, count);
+                Gfx_DrawIndexedPrimitiveVB(GFX_TRIANGLELIST, CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex], pMesh->vertexOffset, pMesh->field_0x10, g_meshDrawIndices, count);
             }
             prev = texture;
             count = 0;
             CGraphics::ApplyTextureStageChange(0, CGraphics::m_pTextureManager->textureBuffer[texture]);
         }
-        g_unk0x0059be74[count++] = pTri->vertexIndex[0];
-        g_unk0x0059be74[count++] = pTri->vertexIndex[1];
-        g_unk0x0059be74[count++] = pTri->vertexIndex[2];
-        CGame::m_unk0x0059ce18++;
+        g_meshDrawIndices[count++] = pTri->vertexIndex[0];
+        g_meshDrawIndices[count++] = pTri->vertexIndex[1];
+        g_meshDrawIndices[count++] = pTri->vertexIndex[2];
+        CGame::m_drawnMeshTriangleCount++;
         if ((pTri->flags & 0x7f) == 0x70 || (pTri->flags & 0x7f) == 0x71 ||
             (pTri->flags & 0x7f) == 0x73 || (pTri->flags & 0x7f) == 0x74) {
             CGraphics::SetTextureAddressClamp(0);
@@ -2215,7 +2222,7 @@ void Game_DrawMeshTextureRuns(Mesh *pMesh)
     if (count != 0) {
         CGraphics::ApplyTextureStageChange(0, CGraphics::m_pTextureManager->textureBuffer[
             pMesh->pTriangles[total - 1].textures[pMesh->pTriangles[total - 1].field_0x2c]]);
-        Gfx_DrawIndexedPrimitiveVB(GFX_TRIANGLELIST, CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex], pMesh->vertexOffset, pMesh->field_0x10, g_unk0x0059be74, count);
+        Gfx_DrawIndexedPrimitiveVB(GFX_TRIANGLELIST, CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex], pMesh->vertexOffset, pMesh->field_0x10, g_meshDrawIndices, count);
     }
 }
 
@@ -2273,19 +2280,19 @@ void Game_DrawViewMaskNode(SceneNode *pNode, int bit)
 }
 
 // FUNCTION: CMR2 0x0049cb50
-void CGame::QueuePrimaryDrawObject(void *param1)
+void CGame::QueuePrimaryDrawObject(void *pStageObject)
 {
     // PORT: AMIGA: the queue is a fixed 4096 entries; do not write past it.
-    if (param1 != NULL && m_deferredDrawCount >= 0 && m_deferredDrawCount < 4096)
-        m_deferredDrawObjects[m_deferredDrawCount++] = param1;
+    if (pStageObject != NULL && m_deferredDrawCount >= 0 && m_deferredDrawCount < 4096)
+        m_deferredDrawObjects[m_deferredDrawCount++] = pStageObject;
 }
 
 // FUNCTION: CMR2 0x0049cb70
-void CGame::QueueSecondaryDrawObject(void *param1)
+void CGame::QueueSecondaryDrawObject(void *pNode)
 {
     // PORT: AMIGA: fixed 4096-entry array; drop excess nodes.
-    if (param1 != NULL && m_transparentDrawCount >= 0 && m_transparentDrawCount < 4096)
-        m_transparentDrawNodes[m_transparentDrawCount++] = param1;
+    if (pNode != NULL && m_transparentDrawCount >= 0 && m_transparentDrawCount < 4096)
+        m_transparentDrawNodes[m_transparentDrawCount++] = pNode;
 }
 
 // qsort comparator of the deferred draw list (0x49cc50): sorts by the
@@ -2305,7 +2312,7 @@ struct StageObjectDraw {
     FixVector position;         // 0x0  world position (16.16)
     Mesh *pMesh;                // 0xc
     int field_0x10;
-    BYTE field_0x14;            // 0x14 non-zero while the object is drawn
+    BYTE visible;               // 0x14 non-zero while the object is drawn (StageObject::visible)
     BYTE field_0x15[3];
     int scaleX;                 // 0x18 scale of the first world matrix row (16.16)
     int field_0x1c[4];
@@ -2348,7 +2355,7 @@ static int __cdecl Game_CompareDeferredDistance(const void *a, const void *b)
     return distanceA < distanceB ? 1 : distanceA > distanceB ? -1 : 0;
 }
 
-extern SceneNode *g_unk0x0059be6c;
+extern SceneNode *g_pViewportCamera;
 
 // Draws the objects the deferred pass of the static stage objects queued:
 // sorts them by view depth (farthest first) and, for each one, binds its
@@ -2365,9 +2372,9 @@ void Game_DrawDeferredObjects(void)
     if ((unsigned int)CGame::m_deferredDrawCount >= 1) {
         for (i = 0; i < (unsigned int)CGame::m_deferredDrawCount; i++) {
             pObject = (StageObjectDraw *)CGame::m_deferredDrawObjects[i];
-            delta.x = g_unk0x0059be6c->world.position.x - pObject->position.x;
+            delta.x = g_pViewportCamera->world.position.x - pObject->position.x;
             delta.y = 0;
-            delta.z = g_unk0x0059be6c->world.position.z - pObject->position.z;
+            delta.z = g_pViewportCamera->world.position.z - pObject->position.z;
             sorted[i].distance = FixVecLength(&delta);
             sorted[i].pObject = pObject;
         }
@@ -2436,10 +2443,13 @@ int __cdecl Game_CompareTransparentDrawEntries(const void *a, const void *b)
 }
 
 extern unsigned short g_visibleSectorIndices[];
+// Camera node of the viewport being drawn: Game_DrawSceneViewport stores its
+// pCamera first, and the stage object / node culling reads its world position
+// and forward vector to compute distances.
 // GLOBAL: CMR2 0x0059be6c
-SceneNode *g_unk0x0059be6c;
+SceneNode *g_pViewportCamera;
 // GLOBAL: CMR2 0x00597cc0
-GfxMatrix g_unk0x00597cc0;
+GfxMatrix g_cameraAlignedWorldMatrix;
 
 void Graphics_DrawMeshLOD(Mesh *pMesh, int useParts, int clampTexture, int markTextures);
 
@@ -2459,9 +2469,9 @@ void Game_DrawStaticStageObjects(void)
             continue;
         pObject = (StageObjectDraw *)g_sectors[sector]->pObjects;
         while (pObject != NULL) {
-            if (pObject->field_0x14 != 0 && pObject->pMesh != NULL) {
+            if (pObject->visible != 0 && pObject->pMesh != NULL) {
                 if ((pObject->pMesh->flags & 2) != 0) {
-                    *(GfxMatrix *)pObject->matrix = g_unk0x00597cc0;
+                    *(GfxMatrix *)pObject->matrix = g_cameraAlignedWorldMatrix;
                     if (pObject->scaleX != 0x10000 || pObject->scaleY != 0x10000 ||
                         pObject->scaleZ != 0x10000) {
                         float scale;
@@ -2483,9 +2493,9 @@ void Game_DrawStaticStageObjects(void)
                     pObject->matrix[14] = X87S_MUL(X87S_FILD(float, pObject->offsetZ), CGraphics::m_oneOver65536);
                 }
                 if ((pObject->pMesh->flags & 2) != 0) {
-                    delta.x = g_unk0x0059be6c->world.position.x - pObject->position.x;
+                    delta.x = g_pViewportCamera->world.position.x - pObject->position.x;
                     delta.y = 0;
-                    delta.z = g_unk0x0059be6c->world.position.z - pObject->position.z;
+                    delta.z = g_pViewportCamera->world.position.z - pObject->position.z;
                     pObject->pMesh->field_0x114 = FixVecLength(&delta);
                     CGame::QueuePrimaryDrawObject(pObject);
                 } else {
@@ -2669,7 +2679,7 @@ void Game_DrawCulledSectorShadows(void)
 // Computes the view depth of every visible node of the culled sectors and
 // queues them for drawing.
 // FUNCTION: CMR2 0x0049d290
-void Game_QueueVisibleSectorNodes(int param1)
+void Game_QueueVisibleSectorNodes(int unused)
 {
     SceneNode *pNode;
     FixVector delta;
@@ -2693,9 +2703,9 @@ void Game_QueueVisibleSectorNodes(int param1)
             pNode = g_sectors[*pIndex]->pFirstNode;
             while (pNode != NULL) {
                 if (pNode->visible != 0) {
-                    delta.x = g_unk0x0059be6c->world.position.x - pNode->world.position.x;
+                    delta.x = g_pViewportCamera->world.position.x - pNode->world.position.x;
                     delta.y = 0;
-                    delta.z = g_unk0x0059be6c->world.position.z - pNode->world.position.z;
+                    delta.z = g_pViewportCamera->world.position.z - pNode->world.position.z;
                     pNode->cameraDistance = FixVecLength(&delta);
                     CGame::QueueSecondaryDrawObject(pNode);
                 }
@@ -2735,7 +2745,7 @@ void Game_DrawCulledSectorMeshes(void);
 void Game_DrawCulledSectorShadows(void);
 void Game_DrawUnsortedNodes(int bit);
 void Game_DrawSortedNodes(int bit);
-void Game_QueueVisibleSectorNodes(int param1);
+void Game_QueueVisibleSectorNodes(int unused);
 void Game_DrawDeferredObjects(void);
 extern FixMatrix g_cubeFaceViewMatrix;
 GfxMatrix *FixMatrix_ToFloat(GfxMatrix *pOut, FixMatrix *pIn);
@@ -2771,10 +2781,10 @@ int Game_DrawSceneViewport(SceneNode *pRoot, SceneNode *pCamera, void *pRect, in
     unsigned int i;
     unsigned short *pIndex;
 
-    g_unk0x0059be6c = pCamera;
-    CGame::m_unk0x0059ce18 = 0;
+    g_pViewportCamera = pCamera;
+    CGame::m_drawnMeshTriangleCount = 0;
     CGame::m_unk0x0059ce1c = 0;
-    CGame::m_unk0x0059ce20 = 0;
+    CGame::m_drawnOverlayTriangleCount = 0;
     // PORT: the renderer has no lost device to fail BeginScene.
     Gfx_BeginScene();
     memset(&viewport, 0, sizeof(viewport));
@@ -2801,7 +2811,7 @@ int Game_DrawSceneViewport(SceneNode *pRoot, SceneNode *pCamera, void *pRect, in
     Tri2D_DrawLayer(4);
     Sprite_DrawLayer(4);
     if (flag != 0) {
-        if (CGraphics::m_unk0x0072d56c != 0) {
+        if (CGraphics::m_sectorGridBuilt != 0) {
             Gfx_SetTransform(GFX_TRANSFORM_WORLD, &g_identityWorldMatrix);
             Sector_CullGridAroundViewNode(pCamera, pRect);
             for (i = 0; i < (unsigned int)g_sectorCullEnabled; i++)
@@ -2810,9 +2820,9 @@ int Game_DrawSceneViewport(SceneNode *pRoot, SceneNode *pCamera, void *pRect, in
         CGraphics::SetCullMode(CGame::GetSectorDrawState());
         FixMatrix_GetPosition(&cameraPosition, &pCamera->world);
         Particle_DrawAll(pCamera, (BYTE)bit);
-        forward.x = g_unk0x0059be6c->world.forward.x;
+        forward.x = g_pViewportCamera->world.forward.x;
         forward.y = 0;
-        forward.z = g_unk0x0059be6c->world.forward.z;
+        forward.z = g_pViewportCamera->world.forward.z;
         FIX_NORMALIZE_INTO(forward, forward);
         g_cubeFaceViewMatrix.right.x = forward.z;
         g_cubeFaceViewMatrix.right.y = 0;
@@ -2830,7 +2840,7 @@ int Game_DrawSceneViewport(SceneNode *pRoot, SceneNode *pCamera, void *pRect, in
         g_cubeFaceViewMatrix.position.y = 0;
         g_cubeFaceViewMatrix.position.z = 0;
         g_cubeFaceViewMatrix.pw = 0x10000;
-        FixMatrix_ToFloat(&g_unk0x00597cc0, &g_cubeFaceViewMatrix);
+        FixMatrix_ToFloat(&g_cameraAlignedWorldMatrix, &g_cubeFaceViewMatrix);
         if ((unsigned int)g_sectorCount > 0) {
             Gfx_SetFog(Graphics_GetFlareStateValue());
             Graphics_DisableFog();
@@ -2852,7 +2862,7 @@ int Game_DrawSceneViewport(SceneNode *pRoot, SceneNode *pCamera, void *pRect, in
             Graphics_SetLightingMode(4);
             Quad2D_DrawLayer(0x20);
             Graphics_SetLightingMode(1);
-            if (CGame::m_unk0x0059ce14 != 0) {
+            if (CGame::m_objectRenderMode != 0) {
                 Game_DrawStaticStageObjects();
                 Game_DrawDeferredObjects();
                 Gfx_SetTransform(GFX_TRANSFORM_WORLD, &g_identityWorldMatrix);
@@ -2918,26 +2928,26 @@ int Game_DrawSceneViewport(SceneNode *pRoot, SceneNode *pCamera, void *pRect, in
 }
 
 // FUNCTION: CMR2 0x0049dca0
-void CGame::SetSectorDrawState(int param1)
+void CGame::SetSectorDrawState(int cullMode)
 {
-    m_unk0x005207f8 = param1;
+    m_sectorDrawState = cullMode;
 }
 
 // FUNCTION: CMR2 0x0049dcb0
 int CGame::GetSectorDrawState(void)
 {
-    return m_unk0x005207f8;
+    return m_sectorDrawState;
 }
 
 // GLOBAL: CMR2 0x00537f5c
-int g_unk0x00537f5c;
+int g_raceCallbackDepth;
 // GLOBAL: CMR2 0x00665324
 int g_networkResourceRegistered;
 
 // FUNCTION: CMR2 0x0041f260
 void CGame::SaveRaceCallbackDepth(void)
 {
-    g_unk0x00537f5c = GetCallbackCount();
+    g_raceCallbackDepth = GetCallbackCount();
 }
 
 // FUNCTION: CMR2 0x004aae10
@@ -3058,7 +3068,7 @@ NetSessionDesc g_networkSession;
 #define SESSIONS CGameInfo::m_enumeratedSessions
 
 // Reads the description of the joined session into SESSION (the session
-// name is copied to m_unk0x005a00b8).
+// name is copied to m_sessionNameBuffer).
 // match 86%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x004a0d60
 BOOL Network_ReadJoinedSessionDescription(void)
@@ -3075,7 +3085,7 @@ BOOL Network_ReadJoinedSessionDescription(void)
     SESSION.guidApplication = desc.guidApplication;
     SESSION.dwMaxPlayers = desc.dwMaxPlayers;
     SESSION.dwCurrentPlayers = desc.dwCurrentPlayers;
-    strcpy((char *)&CGameInfo::m_unk0x005a00b8, desc.lpszSessionNameA);
+    strcpy((char *)&CGameInfo::m_sessionNameBuffer, desc.lpszSessionNameA);
     SESSION.dwReserved1 = desc.dwReserved1;
     SESSION.dwReserved2 = desc.dwReserved2;
     SESSION.dwUser1 = desc.dwUser1;
@@ -3086,7 +3096,7 @@ BOOL Network_ReadJoinedSessionDescription(void)
 }
 
 // The GUID of the CMR2 DirectPlay application (shared with GameInfo.cpp).
-extern int g_unk0x00511cd8[4];
+extern int g_networkApplicationGuid[4];
 
 // Creates (hosts) a DirectPlay session with the given name, password and user
 // values. Returns 1 when the session was created.
@@ -3100,10 +3110,10 @@ int Network_HostNamedSession(char *pSessionName, char *pPassword, DWORD user1, D
     memset(&g_networkSession, 0, sizeof(g_networkSession));
     SESSION.dwSize = sizeof(NetSessionDesc);
     SESSION.dwFlags = 0x2064;
-    memcpy(&SESSION.guidApplication, g_unk0x00511cd8, sizeof(NetGuid));
+    memcpy(&SESSION.guidApplication, g_networkApplicationGuid, sizeof(NetGuid));
     SESSION.dwMaxPlayers = maxPlayers;
-    strcpy((char *)&CGameInfo::m_unk0x005a00b8, pSessionName);
-    SESSION.lpszSessionNameA = (LPSTR)&CGameInfo::m_unk0x005a00b8;
+    strcpy((char *)&CGameInfo::m_sessionNameBuffer, pSessionName);
+    SESSION.lpszSessionNameA = (LPSTR)&CGameInfo::m_sessionNameBuffer;
     strcpy((char *)&CGameInfo::m_unk0x005a02c0, pPassword);
     SESSION.lpszPasswordA = (LPSTR)&CGameInfo::m_unk0x005a02c0;
     SESSION.dwUser1 = user1;
@@ -3124,8 +3134,8 @@ int Network_HostNamedSession(char *pSessionName, char *pPassword, DWORD user1, D
     case NET_ERR_NONEWPLAYERS: return 0;
     case NET_ERR_INVALIDPASSWORD: return 0;
     case NET_OK:
-        CGameInfo::m_unk0x005a0060 = 1;
-        CGameInfo::m_unk0x005a1814 = 1;
+        CGameInfo::m_sessionStateFlag = 1;
+        CGameInfo::m_sessionEnumResult = 1;
         return 1;
     }
     return 0;
@@ -3140,11 +3150,11 @@ int Network_JoinEnumeratedSession(BYTE index, char *pPassword, BYTE *pInvalidPas
     HRESULT hr;
 
     *pInvalidPassword = 0;
-    if (index < CGameInfo::m_unk0x005a01bc) {
+    if (index < CGameInfo::m_enumeratedSessionCount) {
         memset(&g_networkSession, 0, sizeof(g_networkSession));
         SESSION.dwSize = sizeof(NetSessionDesc);
         SESSION.guidInstance = SESSIONS[index].guidInstance;
-        SESSION.lpszSessionNameA = (LPSTR)&CGameInfo::m_unk0x005a00b8;
+        SESSION.lpszSessionNameA = (LPSTR)&CGameInfo::m_sessionNameBuffer;
         SESSION.lpszPasswordA = pPassword;
         if (CGame::GetDirectPlay() != NULL) {
             hr = Net_Open(&SESSION, NET_OPEN_JOIN);
@@ -3171,7 +3181,7 @@ int Network_JoinEnumeratedSession(BYTE index, char *pPassword, BYTE *pInvalidPas
             default:
                 return 1;
             case NET_OK:
-                CGameInfo::m_unk0x005a1814 = TRUE;
+                CGameInfo::m_sessionEnumResult = TRUE;
                 Network_ReadJoinedSessionDescription();
                 return 1;
             }
@@ -3191,7 +3201,7 @@ int Network_CloseSession(void)
     hr = Net_Close();
     if (hr != 0)
         return 0;
-    CGameInfo::m_unk0x005a1814 = hr;
+    CGameInfo::m_sessionEnumResult = hr;
     return 1;
 }
 
@@ -3209,13 +3219,13 @@ unsigned int Network_GetEnumeratedSessionCount(void)
 {
     // PORT: AMIGA: the original reads the BYTE count through a 32-bit load and
     // keeps the low byte, which is the count only on little-endian machines.
-    return CGameInfo::m_unk0x005a01bc;
+    return CGameInfo::m_enumeratedSessionCount;
 }
 
 // FUNCTION: CMR2 0x004a1490
 char *Network_GetEnumeratedSessionName(BYTE index)
 {
-    if (index < CGameInfo::m_unk0x005a01bc)
+    if (index < CGameInfo::m_enumeratedSessionCount)
         return SESSIONS[index].lpszSessionNameA;
     return NULL;
 }
@@ -3233,15 +3243,15 @@ LPVOID *Network_GetSessionPasswordPointer(void)
 }
 
 // FUNCTION: CMR2 0x004a15b0
-void Network_SetSessionStateFlag(BOOL param1)
+void Network_SetSessionStateFlag(BOOL state)
 {
-    CGameInfo::m_unk0x005a0060 = param1;
+    CGameInfo::m_sessionStateFlag = state;
 }
 
 // FUNCTION: CMR2 0x004a15c0
 int Network_CopyEnumeratedSessionGUID(BYTE index, NetGuid *pOut)
 {
-    if (index < CGameInfo::m_unk0x005a01bc) {
+    if (index < CGameInfo::m_enumeratedSessionCount) {
         *pOut = SESSIONS[index].guidInstance;
         return 1;
     }
@@ -3289,7 +3299,7 @@ DWORD Network_GetSessionMaxPlayers(BYTE index)
 void Network_SetSessionDescription(NetSessionDesc *pDesc)
 {
     SESSION = *pDesc;
-    g_networkSession.lpszSessionNameA = (LPSTR)&CGameInfo::m_unk0x005a00b8;
+    g_networkSession.lpszSessionNameA = (LPSTR)&CGameInfo::m_sessionNameBuffer;
     g_networkSession.lpszPasswordA = (LPSTR)&CGameInfo::m_unk0x005a02c0;
 }
 
@@ -3392,17 +3402,17 @@ char Network_SendPlayerMessage(int to, int guaranteed, void *data, int size)
 // GLOBAL: CMR2 0x005a1fa8
 NetName g_networkPlayerName;
 // FUNCTION: CMR2 0x004a1a10
-int Network_CreateLocalPlayer(char *param1, char *param2, void *param3, int param4)
+int Network_CreateLocalPlayer(char *shortName, char *longName, void *pPlayerData, int dataSize)
 {
     memset(&g_networkPlayerName, 0, sizeof(g_networkPlayerName));
     g_networkPlayerName.dwSize = sizeof(g_networkPlayerName);
-    g_networkPlayerName.lpszShortNameA = param1;
-    g_networkPlayerName.lpszLongNameA = param2;
+    g_networkPlayerName.lpszShortNameA = shortName;
+    g_networkPlayerName.lpszLongNameA = longName;
     if (CGame::GetDirectPlay() == NULL)
         return 0;
-    if (Net_CreatePlayer(&CGame::m_localPlayerId, &g_networkPlayerName, param3, param4) != NET_OK)
+    if (Net_CreatePlayer(&CGame::m_localPlayerId, &g_networkPlayerName, pPlayerData, dataSize) != NET_OK)
         return 0;
-    CGame::m_unk0x005a1fc0 = 1;
+    CGame::m_localNetworkPlayerCreated = 1;
     return 1;
 }
 
@@ -3452,42 +3462,42 @@ BOOL Game_ReleaseSceneResourceBlocks(void)
 // match 63%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x004aac40
 // PORT: initialises the chosen provider (InitializeConnection).
-bool Network_AddSessionPlayerSlot(BYTE param1)
+bool Network_AddSessionPlayerSlot(BYTE connectionIndex)
 {
-    if ((BYTE)param1 >= CGame::m_connectionCount)
+    if ((BYTE)connectionIndex >= CGame::m_connectionCount)
         return false;
-    if (Net_InitializeConnection(*(int *)CGame::m_connections[param1 & 0xff].pConnection) != NET_OK)
+    if (Net_InitializeConnection(*(int *)CGame::m_connections[connectionIndex & 0xff].pConnection) != NET_OK)
         return false;
-    CGame::m_maxConnections = (BYTE)param1;
+    CGame::m_maxConnections = (BYTE)connectionIndex;
     return true;
 }
 
 // Enumera las sesiones o vuelca el buffer recibido en *param2.
 // FUNCTION: CMR2 0x004a1b90
-int Network_PollReceivedMessageBuffer(DWORD *param1, void **param2)
+int Network_PollReceivedMessageBuffer(DWORD *pSenderId, void **ppMessage)
 {
-    DWORD bufferSize = CGame::m_unk0x005a1fbc;
+    DWORD bufferSize = CGame::m_networkReceiveBufferSize;
     NetPlayerID receiver;
     HRESULT hr;
 
     if (CGame::GetDirectPlay() == NULL)
         return 0;
-    hr = Net_Receive(param1, &receiver, CGame::m_unk0x005a1fb8, &bufferSize);
+    hr = Net_Receive(pSenderId, &receiver, CGame::m_networkReceiveBuffer, &bufferSize);
     if (hr == NET_ERR_BUFFERTOOSMALL) {
         // The original grows the buffer and returns: the message comes with
         // the next poll.
-        if (CGame::m_unk0x005a1fb8 != NULL) {
-            CFileBuffer::FreeGenericFileBuffer(CGame::m_unk0x005a1fb8);
-            CGame::m_unk0x005a1fb8 = NULL;
+        if (CGame::m_networkReceiveBuffer != NULL) {
+            CFileBuffer::FreeGenericFileBuffer(CGame::m_networkReceiveBuffer);
+            CGame::m_networkReceiveBuffer = NULL;
         }
-        CGame::m_unk0x005a1fb8 = CFileBuffer::AllocateLockedBuffer(bufferSize);
-        if (CGame::m_unk0x005a1fb8 != NULL)
-            CGame::m_unk0x005a1fbc = bufferSize;
+        CGame::m_networkReceiveBuffer = CFileBuffer::AllocateLockedBuffer(bufferSize);
+        if (CGame::m_networkReceiveBuffer != NULL)
+            CGame::m_networkReceiveBufferSize = bufferSize;
         return 0;
     }
     if (hr != NET_OK)
         return 0;
-    *param2 = CGame::m_unk0x005a1fb8;
+    *ppMessage = CGame::m_networkReceiveBuffer;
     return 1;
 }
 
@@ -3599,9 +3609,9 @@ void Scene_SetViewFromCamera(SceneNode *pCamera);
 
 // Updates a scene tree for drawing from a camera.
 // FUNCTION: CMR2 0x0049ce10
-int Game_PrepareScene(SceneNode *pRoot, SceneNode *pCamera, void *pRect, int param)
+int Game_PrepareScene(SceneNode *pRoot, SceneNode *pCamera, void *pRect, int unused)
 {
-    SceneNode_UpdateTree(pRoot, param);
+    SceneNode_UpdateTree(pRoot, unused);
     SceneNode_FlushTransforms(pRoot);
     Scene_SetViewFromCamera(pCamera);
     return 1;

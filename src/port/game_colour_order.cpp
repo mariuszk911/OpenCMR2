@@ -9,13 +9,13 @@
 // The game's own definitions (game/RallyData.cpp, GameInfo.cpp, Race.cpp,
 // CarEffects.cpp); the types match them. A renamed global fails to link here.
 extern unsigned int g_stageHudPanelColour;
-extern unsigned int g_unk0x005170d8;
-extern unsigned int g_unk0x0051709c;
-extern unsigned int g_unk0x005170a0;
+extern unsigned int g_networkStandingsPanelColour;
+extern unsigned int g_splitAheadColour;
+extern unsigned int g_splitBehindColour;
 extern unsigned int g_stageResultTextColour;
 extern unsigned int g_stageResultPanelColour;
 extern unsigned int g_highlightedSplitColour;
-extern int g_unk0x0051607c;
+extern int g_inRaceMenuTranslucentSubColour;
 extern int g_gameInfoBackgroundColour;
 extern int g_raceCallShadowColour;
 extern DWORD g_sprayColour[13];
@@ -30,13 +30,13 @@ struct Entry {
 
 const Entry s_entries[] = {
     { &g_stageHudPanelColour, 0x96dcbebcu, "g_stageHudPanelColour" },
-    { &g_unk0x005170d8, 0x96ff9265u, "g_unk0x005170d8" },
-    { &g_unk0x0051709c, 0xffa4fa2eu, "g_unk0x0051709c" },
-    { &g_unk0x005170a0, 0xff00008au, "g_unk0x005170a0" },
+    { &g_networkStandingsPanelColour, 0x96ff9265u, "g_networkStandingsPanelColour" },
+    { &g_splitAheadColour, 0xffa4fa2eu, "g_splitAheadColour" },
+    { &g_splitBehindColour, 0xff00008au, "g_splitBehindColour" },
     { &g_stageResultTextColour, 0xb4ffffffu, "g_stageResultTextColour" },
     { &g_stageResultPanelColour, 0x96dcbebcu, "g_stageResultPanelColour" },
     { &g_highlightedSplitColour, 0xffb49696u, "g_highlightedSplitColour" },
-    { &g_unk0x0051607c, 0x80dbaca7u, "g_unk0x0051607c" },
+    { &g_inRaceMenuTranslucentSubColour, 0x80dbaca7u, "g_inRaceMenuTranslucentSubColour" },
     { &g_gameInfoBackgroundColour, 0xffd4c7c7u, "g_gameInfoBackgroundColour" },
     { &g_raceCallShadowColour, 0xff000000u, "g_raceCallShadowColour" },
     { &g_sprayColour[0], 0x003b4c5du, "g_sprayColour[0]" },

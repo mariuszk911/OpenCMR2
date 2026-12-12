@@ -56,7 +56,7 @@ extern void RallyData_SetSelectionBits12To13(BYTE);
 extern void RallyData_SetSelectionBits16To19(BYTE);
 extern void GameInfo_SetConfiguredGameMode(BYTE);
 extern BYTE RallyData_GetDriverRecordSelectionValue(BYTE);
-extern int g_unk0x00818ce4;
+extern int g_localPlayerIsHost;
 extern NetStats g_localCarStats;
 extern CarNetRecord g_carNetRecords[8];
 extern int NetRace_DecodeReceivedCarState(CarNetRecord *, int *);
@@ -163,7 +163,7 @@ int main()
         Check((flags & 0x1f) == (RallyData_GetDriverRecordSelectionValue(0) & 0x1f) && (flags & 0x80) != 0,
               "lobby flags are an integer: car in bits 0-4, active bit 7");
     }
-    g_unk0x00818ce4 = 1;
+    g_localPlayerIsHost = 1;
     FrontendNetwork_SendPlayerDescription();
     Check(playerData.size() == 0x10 && U32(playerData, 0) == 0x00010001, "player description id");
     {
@@ -309,7 +309,7 @@ int main()
             { 0x1a, 7, "steerFollow", [](const CarNetRecord &r, int) { return (int)(r.throttleTorque != 0); } },
             { 0x1a, 8, "flagC00", [](const CarNetRecord &r, int) { return r.useUpperCollisionCorners; } },
             { 0x1a, 9, "shaking", [](const CarNetRecord &r, int) { return r.resetPose; } },
-            { 0x1a, 10, "menuOpen", [](const CarNetRecord &r, int) { return r.field_0xe4; } },
+            { 0x1a, 10, "menuOpen", [](const CarNetRecord &r, int) { return r.menuOpen; } },
         };
         for (const Bit &b : bits) {
             memset(&g_carNetRecords[0], 0, sizeof(g_carNetRecords[0]));
@@ -342,14 +342,14 @@ int main()
         g_localCarStats.seq = 1;
         uint16_t heightWord = 0xff;     // height in the low byte: 255 -> the full 10 units
         memcpy((uint8_t *)&g_localCarStats + 0xe, &heightWord, 2);
-        Check(NetRace_DecodeReceivedCarState(&g_carNetRecords[0], &steer) == 1 && g_carNetRecords[0].field_0xbc != 0 &&
-                  g_carNetRecords[0].field_0xc0 == 0,
+        Check(NetRace_DecodeReceivedCarState(&g_carNetRecords[0], &steer) == 1 && g_carNetRecords[0].height != 0 &&
+                  g_carNetRecords[0].heightDelta == 0,
               "height is the low byte of the word at 0xe");
         memset(&g_carNetRecords[0], 0, sizeof(g_carNetRecords[0]));
         heightWord = 0x7f00;            // heightDelta in the high byte
         memcpy((uint8_t *)&g_localCarStats + 0xe, &heightWord, 2);
-        Check(NetRace_DecodeReceivedCarState(&g_carNetRecords[0], &steer) == 1 && g_carNetRecords[0].field_0xbc == 0 &&
-                  g_carNetRecords[0].field_0xc0 != 0,
+        Check(NetRace_DecodeReceivedCarState(&g_carNetRecords[0], &steer) == 1 && g_carNetRecords[0].height == 0 &&
+                  g_carNetRecords[0].heightDelta != 0,
               "heightDelta is the high byte of the word at 0xe");
     }
 

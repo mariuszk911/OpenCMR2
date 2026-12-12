@@ -111,11 +111,11 @@ def main():
             "game/HudDash.cpp: Dash_DrawBar scale is not an int")
 
     for name in ("g_optionTextColours", "g_optionTextBrightColours",
-                 "g_unk0x005297ac", "g_unk0x00527378", "g_highlightRowColour"):
+                 "g_resultTextColours", "g_optionPulseColour", "g_highlightRowColour"):
         require_rgba(game_info, name, "game/GameInfo.cpp")
 
-    for name in ("g_unk0x005270ec", "g_unk0x005270f0",
-                 "g_unk0x005270fc", "g_unk0x00527100"):
+    for name in ("g_splitPanelEdgeColour", "g_splitPanelFillColour",
+                 "g_splitPanelTextColour", "g_splitPanelShadowColour"):
         require_rgba(rally_data, name, "game/RallyData.cpp")
 
     # The split-bar marker word keeps its x86 literal: its reader takes bytes
