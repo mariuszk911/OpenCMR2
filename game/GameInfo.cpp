@@ -485,7 +485,7 @@ int CGameInfo::IsActiveCheatEnabled(int param1)
 // FUNCTION: CMR2 0x00406430
 unsigned int CGameInfo::GetActiveCheatMask(void)
 {
-    return ((BYTE *)&m_gameInfo.field_0x20)[2];
+    return (BYTE)(m_gameInfo.field_0x20 >> 16); // PORT: AMIGA: bits 16-23, the little-endian byte 2
 }
 
 // FUNCTION: CMR2 0x00406440
