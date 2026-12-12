@@ -7326,7 +7326,7 @@ void CarDamage_ApplyCollisionDeformImpulse(Car *pCar, int *param_2, FixVector *p
             g_stageDeformStrength = FixMul(g_stageDeformStrength, g_unk0x0051bfa0[param_5 & 0xff]);
             if (g_stageDeformStrength > 0x10000)
                 g_stageDeformStrength = 0x10000;
-            *(BYTE *)&g_stageDeformMode = param_5;
+            g_stageDeformMode = (g_stageDeformMode & ~0xff) | (BYTE)param_5; // PORT: AMIGA: the low byte
             g_stageDeformImpact.x = pCar->pWorld->right.y;
             g_stageDeformImpact.y = pCar->pWorld->up.y;
             g_stageDeformImpact.z = pCar->pWorld->forward.y;

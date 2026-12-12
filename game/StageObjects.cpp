@@ -4791,7 +4791,7 @@ void CarDamage_DecodeImpactPayload(CarImpactPayload *p)
     FixVecScaleRecip(&g_stageDeformImpact, &g_stageDeformImpact, 0x7f0000);
     g_stageDeformStrength = (BYTE)p->strength << 16;
     g_stageDeformStrength = FixDiv(g_stageDeformStrength, 0xff0000);
-    *(BYTE *)&g_stageDeformMode = p->mode;
+    g_stageDeformMode = (g_stageDeformMode & ~0xff) | (BYTE)p->mode; // PORT: AMIGA: the low byte
     if (p->mode == 1) {
         g_stageDeformSpeed = (BYTE)p->axisRadius << 16;
         g_stageDeformSpeed = FixMul(g_stageDeformSpeed, FixMul(0xa0000, FixDiv(0x10000, 0xff0000)));
