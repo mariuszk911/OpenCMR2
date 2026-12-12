@@ -1135,7 +1135,7 @@ void StageObject_DeriveLoadedScaleVector(FixVector *pOut)
 // FUNCTION: CMR2 0x00460bf0
 BYTE StageObject_GetViewWeatherStateByte(int index)
 {
-    return *(BYTE *)&g_viewWeather[index].kind;
+    return (BYTE)g_viewWeather[index].kind; // PORT: AMIGA: the low byte, not the first one
 }
 
 // FUNCTION: CMR2 0x00460c10
