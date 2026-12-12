@@ -1420,6 +1420,9 @@ void ApplyViewport(void)
 // executors' fixedtl shader, and are clipped (not scaled) by the game's
 // viewport through the scissor test. The full-screen projection stays active
 // until a 3D draw or a viewport/render-target change ends the TL batch.
+// Direct3D 7 puts pixel centres on integer coordinates, GL half a pixel to the
+// right and down: the projection is shifted by half a screen pixel, as the
+// fixedtl and GLES2 shaders add 0.5, or a w-pixel fill covers only w - 1.
 void BeginScreenDraw(void)
 {
     int screenW, screenH;
@@ -1427,7 +1430,7 @@ void BeginScreenDraw(void)
     glViewport(0, 0, s_width, s_height);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    glOrtho(0.0, (double)screenW, (double)screenH, 0.0, -1.0, 1.0);
+    glOrtho(-0.5, (double)screenW - 0.5, (double)screenH - 0.5, -0.5, -1.0, 1.0);
     // The 3D projection is no longer loaded; make the next 3D draw reload it.
     s_glCache.loadedProjectionGen = ~0u;
     s_diag.matrixModeSwitches++;
