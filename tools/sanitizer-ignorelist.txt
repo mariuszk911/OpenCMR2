@@ -25,8 +25,6 @@ fun:*InRaceMenu_AdvanceScreenEntries*
 # the sample after a curve's last, read at its maximum, where it is weighted
 # by zero
 fun:*NetRace_InterpolateWordCurve*
-# *(unsigned int *)&CGameInfo::m_enumeratedSessionCount & 0xff, the session count
-fun:*Network_GetEnumeratedSessionCount*
 
 [alignment]
 fun:*StageObject_AverageWheelGroundLighting*
@@ -66,7 +64,6 @@ fun:*RallyData_GetRecord*
 
 # Records the game reads in place from its files, at the file's offsets.
 [alignment]
-fun:*StageWeather_InitParticleAndLightState*
 fun:*StageDeform_ApplyRadialDent*
 fun:*StageDeform_ApplyPlanarDent*
 
