@@ -15,8 +15,6 @@
 [address]
 # *(int *)(light + n) & 0xff over BYTE light[4]
 fun:*StageObject_AverageWheelGroundLighting*
-# *(int *)&g_unk0x0082ca18 & 0xff, a one-byte global
-fun:*RallyData_DrawCarSplitTimesPanel*
 # *(DWORD *)rgb over BYTE rgb[3], the fog colour's unused alpha
 fun:*Track_SetFogAndSkyAlpha*
 # *(unsigned int *)&param1 over an unsigned short parameter, used & 0xffff
