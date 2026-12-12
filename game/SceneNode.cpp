@@ -2087,7 +2087,7 @@ void Scene_CollectNearbyLightZones(SceneNode *pNode, int radius, short *pSector)
     int count;
 
     pCaster = NULL;
-    *(unsigned short *)&g_sceneZoneCount = 0;
+    g_sceneZoneCount &= ~0xffff; // PORT: AMIGA: the low half, not the halfword at its address
     if (pNode != NULL && pNode->viewMask != 0 && g_sceneSectorZone != NULL) {
         i = 0;
         count = g_shadowCasterCount & 0xff;
@@ -2152,7 +2152,8 @@ void Scene_CollectNearbyLightZones(SceneNode *pNode, int radius, short *pSector)
                                         d2 <= pItem->halfSizeForward &&
                                         (unsigned short)g_sceneZoneCount < 99) {
                                         g_sceneZoneList[g_sceneZoneCount & 0xffff] = pItem;
-                                        (*(unsigned short *)&g_sceneZoneCount)++;
+                                        // PORT: AMIGA: count in the low half, as little-endian did.
+                                        g_sceneZoneCount = (g_sceneZoneCount & ~0xffff) | ((g_sceneZoneCount + 1) & 0xffff);
                                     }
                                 }
                             }
