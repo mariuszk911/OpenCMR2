@@ -21,10 +21,6 @@ fun:*RallyData_DrawCarSplitTimesPanel*
 fun:*Track_SetFogAndSkyAlpha*
 # *(unsigned int *)&param1 over an unsigned short parameter, used & 0xffff
 fun:*ApplyControllerButtonBindings*
-# *(unsigned int *)&g_unk0x0052af58[0] & 0xff, the in-race menu's device
-# (two bytes the original otherwise reads as bytes)
-fun:*InRaceMenu_UpdateStateMachineFrame*
-fun:*InRaceMenu_DrawHeaderBar*
 # *(unsigned int *)&i, a byte counter passed as a dword; the callee keeps
 # its low byte
 fun:*InRaceMenu_AdvanceScreenEntries*

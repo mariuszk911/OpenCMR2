@@ -4561,7 +4561,7 @@ updateMenus:
     CInput::UpdateAllAvailableDevices();
     Input_TranslatePedalsToMenuKeys();
     pDev = CInput::GetAvailableDeviceRecord(g_unk0x0052af58[0]);
-    Input_MergeAssignedJoystickButtons(*(unsigned int *)&g_unk0x0052af58[0] & 0xff, pDev);
+    Input_MergeAssignedJoystickButtons(g_unk0x0052af58[0], pDev); // PORT: AMIGA: the byte, not a dword load
     if ((pDev->pressed & (unsigned short)g_unk0x0052a0b8) != 0) {
         g_unk0x0052a0b8 = 0;
         if (g_pMenu0x0052af44 != NULL)
@@ -4834,7 +4834,7 @@ void InRaceMenu_DrawHeaderBar(void)
     int count;
 
     x = (int)(g_pGraphics->resX * 0x1f) / 0x280;
-    count = (StageUI_GetRaceEndEventCount() & 0xff) + (*(int *)g_unk0x0052af58 & 0xff) + 1;
+    count = (StageUI_GetRaceEndEventCount() & 0xff) + g_unk0x0052af58[0] + 1; // PORT: AMIGA: the byte
     sprintf(CFrontend::m_stringDest, CFrontend::GetTextString(0x98), count);
     Font_DrawText(2, CFrontend::m_stringDest, x, (int)(g_pGraphics->resY * 0x45) / 0x1e0,
                   &g_inRaceMenuSelectedColour, 0x11);
