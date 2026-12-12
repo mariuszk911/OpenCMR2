@@ -15,8 +15,6 @@
 [address]
 # *(int *)(light + n) & 0xff over BYTE light[4]
 fun:*StageObject_AverageWheelGroundLighting*
-# *(DWORD *)&g_weatherViewCount, a one-byte global, low byte used
-fun:*StageObject_DeriveLoadedScaleVector*
 # *(int *)&g_unk0x0082ca18 & 0xff, a one-byte global
 fun:*RallyData_DrawCarSplitTimesPanel*
 # *(DWORD *)rgb over BYTE rgb[3], the fog colour's unused alpha

@@ -1105,7 +1105,7 @@ void StageObject_DeriveLoadedScaleVector(FixVector *pOut)
 
     // The original loads the whole dword at the flag byte (the variable lived
     // in that translation unit; see CONOCIMIENTO 4.y) and only uses its low byte.
-    flags = *(DWORD *)&g_weatherViewCount;
+    flags = g_weatherViewCount; // PORT: AMIGA: the byte itself; a dword load reads past it on 68k
     value = 0;
     typeTwo = 0;
     if ((char)flags == 1) {
