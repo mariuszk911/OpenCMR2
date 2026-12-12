@@ -9439,10 +9439,9 @@ void StageWeather_InitParticleAndLightState(void)
     g_precipitation.quad.v[1].colour = 0x1e969696;
     // The original packs RGB using overlapping DWORD reads, masking each
     // channel before shifting. Keep room for the read at byte offset two.
+    // PORT: AMIGA: read the bytes; the masked dword is byte k + 3 on 68k.
     g_precipitation.quad.v[0].colour =
-        (((*(int *)(particleColour + 0) & 0xff) << 8 |
-          (*(int *)(particleColour + 1) & 0xff)) << 8) |
-          (*(int *)(particleColour + 2) & 0xff);
+        ((particleColour[0] << 8 | particleColour[1]) << 8) | particleColour[2];
     g_snowBillboard.top = -0x2666;
     g_snowBillboard.left = 0x2666;
     g_snowBillboard.bottom = 0x2666;
