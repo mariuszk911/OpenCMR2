@@ -15,18 +15,10 @@
 [address]
 # *(int *)(light + n) & 0xff over BYTE light[4]
 fun:*StageObject_AverageWheelGroundLighting*
-# *(DWORD *)&g_weatherViewCount, a one-byte global, low byte used
-fun:*StageObject_DeriveLoadedScaleVector*
-# *(int *)&g_optionSlotTextureSetCount & 0xff, a one-byte global
-fun:*RallyData_DrawCarSplitTimesPanel*
 # *(DWORD *)rgb over BYTE rgb[3], the fog colour's unused alpha
 fun:*Track_SetFogAndSkyAlpha*
 # *(unsigned int *)&param1 over an unsigned short parameter, used & 0xffff
 fun:*ApplyControllerButtonBindings*
-# *(unsigned int *)&g_unk0x0052af58[0] & 0xff, the in-race menu's device
-# (two bytes the original otherwise reads as bytes)
-fun:*InRaceMenu_UpdateStateMachineFrame*
-fun:*InRaceMenu_DrawHeaderBar*
 # *(unsigned int *)&i, a byte counter passed as a dword; the callee keeps
 # its low byte
 fun:*InRaceMenu_AdvanceScreenEntries*

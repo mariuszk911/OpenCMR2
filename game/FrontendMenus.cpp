@@ -429,7 +429,8 @@ short FrontendControls_GetSelectedSlot(void)
 // FUNCTION: CMR2 0x004fbea0
 void FrontendControls_SelectDevice(Menu *pMenu, int param)
 {
-    *(short *)&g_controlsSelectedSlot = pMenu->cursor;
+    // PORT: AMIGA: the readers take the low half; store it there, as little-endian did.
+    g_controlsSelectedSlot = (g_controlsSelectedSlot & ~0xffff) | (unsigned short)(short)pMenu->cursor;
 }
 
 // Enables and shows the 8 entries of the controls list.

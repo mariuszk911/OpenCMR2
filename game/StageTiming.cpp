@@ -5237,7 +5237,9 @@ void CarPart_UpdateVibrationAngle(void)
             target = g_carPartVibrationOffsets[index] - step;
     }
     g_carPartVibrationOffsets[index] = target;
-    *(short *)&g_carPartVibrationAngle = (short)(int)FTOI(__int64, X87S_MUL((double)target, g_fixedRadiansToAngle12));
+    // PORT: AMIGA: the readers take the low half; store it there, as little-endian did.
+    g_carPartVibrationAngle = (g_carPartVibrationAngle & ~0xffff) |
+        (unsigned short)(short)(int)FTOI(__int64, X87S_MUL((double)target, g_fixedRadiansToAngle12));
 }
 
 BYTE Car_GetDrawnFlag(int index);
@@ -7424,7 +7426,7 @@ void CarDamage_ApplyCollisionDeformImpulse(Car *pCar, int *pImpactPoint, FixVect
             g_stageDeformStrength = FixMul(g_stageDeformStrength, g_deformStrengthScale[deformMode & 0xff]);
             if (g_stageDeformStrength > 0x10000)
                 g_stageDeformStrength = 0x10000;
-            *(BYTE *)&g_stageDeformMode = deformMode;
+            g_stageDeformMode = (g_stageDeformMode & ~0xff) | (BYTE)deformMode; // PORT: AMIGA: the low byte
             g_stageDeformImpact.x = pCar->pWorld->right.y;
             g_stageDeformImpact.y = pCar->pWorld->up.y;
             g_stageDeformImpact.z = pCar->pWorld->forward.y;
@@ -9537,10 +9539,9 @@ void StageWeather_InitParticleAndLightState(void)
     g_precipitation.quad.v[1].colour = 0x1e969696;
     // The original packs RGB using overlapping DWORD reads, masking each
     // channel before shifting. Keep room for the read at byte offset two.
+    // PORT: AMIGA: read the bytes; the masked dword is byte k + 3 on 68k.
     g_precipitation.quad.v[0].colour =
-        (((*(int *)(particleColour + 0) & 0xff) << 8 |
-          (*(int *)(particleColour + 1) & 0xff)) << 8) |
-          (*(int *)(particleColour + 2) & 0xff);
+        ((particleColour[0] << 8 | particleColour[1]) << 8) | particleColour[2];
     g_snowBillboard.top = -0x2666;
     g_snowBillboard.left = 0x2666;
     g_snowBillboard.bottom = 0x2666;

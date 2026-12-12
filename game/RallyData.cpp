@@ -7280,7 +7280,7 @@ void RallyData_DrawCarSplitTimesPanel(int car)
             }
             x += 0x1e;
             // the original reads the count as a masked dword here (byte everywhere else)
-            if (i != (*(int *)&g_optionSlotTextureSetCount & 0xff) - 1) {
+            if (i != g_optionSlotTextureSetCount - 1) { // PORT: AMIGA: the byte, not a dword load
                 rect[0] = (short)x;
                 rect[1] = (short)y;
                 OptionMenu_TransformHudPointToScreen(pEntry, &rect[0], &rect[1]);

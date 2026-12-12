@@ -1156,7 +1156,7 @@ void StageObject_DeriveLoadedScaleVector(FixVector *pOut)
 
     // The original loads the whole dword at the flag byte (the variable lived
     // in that translation unit; see CONOCIMIENTO 4.y) and only uses its low byte.
-    flags = *(DWORD *)&g_weatherViewCount;
+    flags = g_weatherViewCount; // PORT: AMIGA: the byte itself; a dword load reads past it on 68k
     value = 0;
     typeTwo = 0;
     if ((char)flags == 1) {
@@ -1186,7 +1186,7 @@ void StageObject_DeriveLoadedScaleVector(FixVector *pOut)
 // FUNCTION: CMR2 0x00460bf0
 BYTE StageObject_GetViewWeatherStateByte(int index)
 {
-    return *(BYTE *)&g_viewWeather[index].kind;
+    return (BYTE)g_viewWeather[index].kind; // PORT: AMIGA: the low byte, not the first one
 }
 
 // FUNCTION: CMR2 0x00460c10
@@ -4905,7 +4905,7 @@ void CarDamage_DecodeImpactPayload(CarImpactPayload *p)
     FixVecScaleRecip(&g_stageDeformImpact, &g_stageDeformImpact, 0x7f0000);
     g_stageDeformStrength = (BYTE)p->strength << 16;
     g_stageDeformStrength = FixDiv(g_stageDeformStrength, 0xff0000);
-    *(BYTE *)&g_stageDeformMode = p->mode;
+    g_stageDeformMode = (g_stageDeformMode & ~0xff) | (BYTE)p->mode; // PORT: AMIGA: the low byte
     if (p->mode == 1) {
         g_stageDeformSpeed = (BYTE)p->axisRadius << 16;
         g_stageDeformSpeed = FixMul(g_stageDeformSpeed, FixMul(0xa0000, FixDiv(0x10000, 0xff0000)));
